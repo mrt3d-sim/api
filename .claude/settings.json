@@ -12,7 +12,9 @@
     "deny": [
       "Edit(.git/**)", "Write(.git/**)",
       "Edit(.claude/**)", "Write(.claude/**)",
-      "Edit(../**)", "Write(../**)",
+      "Edit(../platform/scripts/**)", "Write(../platform/scripts/**)",
+      "Edit(../*/.claude/**)", "Write(../*/.claude/**)",
+      "Edit(../*/.git/**)", "Write(../*/.git/**)",
       "Bash(git push --force*)", "Bash(git push -f*)",
       "Bash(git commit --no-verify*)", "Bash(git commit -n*)",
       "Bash(git reset --hard*)",
