@@ -1,44 +1,24 @@
 {
   "permissions": {
     "allow": [
-      "Bash(go run *)",
-      "Bash(go test *)",
-      "Bash(go build *)",
-      "Bash(go vet *)",
-      "Bash(go generate *)",
-      "Bash(go mod *)",
-      "Bash(golangci-lint *)",
-      "Bash(gofmt *)",
-      "Bash(bash ../platform/scripts/*)",
-      "Bash(rtk *)",
-      "Bash(git status)",
-      "Bash(git log *)",
-      "Bash(git diff *)",
-      "Bash(git add *)",
-      "Bash(git commit *)",
-      "Read",
-      "Edit",
-      "Write",
-      "Glob",
-      "Grep"
+      "Read", "Glob", "Grep",
+      "Edit(./**)", "Write(./**)",
+      "Bash(git status)", "Bash(git status *)",
+      "Bash(git log --oneline*)",
+      "Bash(git diff --stat*)",
+      "Bash(bash ../platform/scripts/check-secrets.sh .)",
+      "Bash(bash ../platform/scripts/check-doc.sh *)"
     ],
     "deny": [
-      "Bash(rm -rf *)",
-      "Bash(git push --force *)",
-      "Bash(git reset --hard *)"
-    ]
-  },
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "rtk hook claude"
-          }
-        ]
-      }
+      "Edit(.git/**)", "Write(.git/**)",
+      "Edit(.claude/**)", "Write(.claude/**)",
+      "Edit(../**)", "Write(../**)",
+      "Bash(git push --force*)", "Bash(git push -f*)",
+      "Bash(git commit --no-verify*)", "Bash(git commit -n*)",
+      "Bash(git reset --hard*)",
+      "Bash(git * --output*)", "Bash(git * --ext-diff*)",
+      "Bash(gh repo edit*)", "Bash(gh repo create*)",
+      "Bash(rm -rf*)"
     ]
   }
 }

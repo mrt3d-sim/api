@@ -67,4 +67,4 @@ Owned (PRD `API-*`):
 - API-14 station-scoped state/subscriptions (Phase 2)
 - API-15 line-level state and stream (Phase 3)
 
-Applicable NFRs: NFR-04 (mid-run join snapshot within 1 s), NFR-05 (snapshot cadence), NFR-07 (incident propagation <= 2 s), NFR-08 (control reply <= 1 s p95), NFR-12 (data provenance), NFR-13 (no credentials), NFR-14 (private only), NFR-15 (contract-first), NFR-16 (one framework; Go only in simulator and api), NFR-18 (CI: lint, tests, check-secrets).
+Applicable NFRs: NFR-04 (mid-run join snapshot within 1 s), NFR-05 (snapshot cadence), NFR-07 (incident propagation <= 2 s), NFR-08 (control reply <= 1 s p95), NFR-12 (data provenance), NFR-13 (no credentials), NFR-14 (private only), NFR-15 (contract-first), NFR-17 (each repo runs standalone: replay mode), NFR-16 (one framework; Go only in simulator and api), NFR-18 (CI: lint, tests, check-secrets).
