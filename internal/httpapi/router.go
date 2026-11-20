@@ -1,0 +1,142 @@
+// Package httpapi serves the REST API, request validation, CORS and the WebSocket stream.
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/getkin/kin-openapi/openapi3filter"
+	"github.com/gin-contrib/cors"
+	"github.com/gin-gonic/gin"
+	ginmw "github.com/oapi-codegen/gin-middleware"
+
+	"github.com/mrt3d-sim/api/internal/contracts"
+	"github.com/mrt3d-sim/api/internal/control"
+	"github.com/mrt3d-sim/api/internal/refdata"
+	"github.com/mrt3d-sim/api/internal/state"
+)
+
+// DefaultStreamHoldTimeout is how long a WebSocket client waits for a first snapshot
+// (2 × snapshot cadence).
+const DefaultStreamHoldTimeout = 10 * time.Second
+
+// Deps are the collaborators of the router.
+type Deps struct {
+	Store   *state.Store
+	Repo    refdata.Repository
+	Control control.Controller
+	// Ready reports readiness; nil means only the snapshot check, others skipped.
+	Ready          func(ctx context.Context) contracts.Readiness
+	AllowedOrigins []string
+	// StreamHoldTimeout closes a held WebSocket client with 1013 when no snapshot arrives in time.
+	StreamHoldTimeout time.Duration
+	Log               *slog.Logger
+}
+
+// NewRouter builds the gin engine with CORS, OpenAPI request validation and all routes.
+func NewRouter(d Deps) (*gin.Engine, error) {
+	if d.Store == nil || d.Repo == nil || d.Control == nil {
+		return nil, errors.New("httpapi: Store, Repo and Control are required")
+	}
+	if d.StreamHoldTimeout <= 0 {
+		d.StreamHoldTimeout = DefaultStreamHoldTimeout
+	}
+	if d.Log == nil {
+		d.Log = slog.New(slog.DiscardHandler)
+	}
+	if d.Ready == nil {
+		d.Ready = Readiness(map[string]func(context.Context) contracts.ReadinessCheck{
+			"snapshot": SnapshotCheck(d.Store),
+		})
+	}
+
+	corsCfg := cors.Config{
+		AllowOrigins: d.AllowedOrigins,
+		AllowMethods: []string{http.MethodGet, http.MethodPost, http.MethodDelete, http.MethodOptions},
+		AllowHeaders: []string{"Content-Type"},
+		MaxAge:       12 * time.Hour,
+	}
+	if err := corsCfg.Validate(); err != nil {
+		return nil, fmt.Errorf("httpapi: cors: %w", err)
+	}
+
+	spec, err := contracts.GetSpec()
+	if err != nil {
+		return nil, fmt.Errorf("httpapi: load openapi spec: %w", err)
+	}
+	spec.Servers = nil
+	validator := ginmw.OapiRequestValidatorWithOptions(spec, &ginmw.Options{
+		Options:           openapi3filter.Options{MultiError: true},
+		ErrorHandler:      validatorErrorHandler,
+		MultiErrorHandler: multiErrorHandler,
+	})
+
+	s := &server{d: d}
+	r := gin.New()
+	r.Use(gin.CustomRecovery(func(c *gin.Context, rec any) {
+		d.Log.Error("panic in handler", "path", c.FullPath(), "panic", rec)
+		writeError(c, http.StatusInternalServerError, contracts.ReasonKeyInternalError, "internal error")
+	}))
+	r.Use(cors.New(corsCfg))
+	r.NoRoute(func(c *gin.Context) {
+		writeError(c, http.StatusNotFound, contracts.ReasonKeyNotFound, "route not found")
+	})
+
+	api := r.Group("", replayGuard(d.Control), validator)
+	contracts.RegisterHandlersWithOptions(api, s, contracts.GinServerOptions{ErrorHandler: bindErrorHandler})
+	return r, nil
+}
+
+// replayGuard answers every control route with 409 in replay mode, before body validation
+// (owner decision 6).
+func replayGuard(ctrl control.Controller) gin.HandlerFunc {
+	replay := false
+	switch ctrl.(type) {
+	case control.Replay, *control.Replay:
+		replay = true
+	}
+	return func(c *gin.Context) {
+		if replay && strings.HasPrefix(c.FullPath(), "/api/v1/control/") {
+			writeError(c, http.StatusConflict, contracts.ReasonKeyReplayMode,
+				"control is disabled while replaying a recorded fixture")
+		}
+	}
+}
+
+// Readiness combines named checks (postgres, rabbitmq, snapshot) into a readiness report;
+// a missing check counts as skipped. Ready iff every check is ok or skipped.
+func Readiness(checks map[string]func(ctx context.Context) contracts.ReadinessCheck) func(ctx context.Context) contracts.Readiness {
+	return func(ctx context.Context) contracts.Readiness {
+		r := contracts.Readiness{Status: contracts.Ready}
+		run := func(name string) contracts.ReadinessCheck {
+			fn, ok := checks[name]
+			if !ok {
+				return contracts.ReadinessCheckSkipped
+			}
+			v := fn(ctx)
+			if v != contracts.ReadinessCheckOk && v != contracts.ReadinessCheckSkipped {
+				r.Status = contracts.NotReady
+			}
+			return v
+		}
+		r.Checks.Postgres = run("postgres")
+		r.Checks.Rabbitmq = run("rabbitmq")
+		r.Checks.Snapshot = run("snapshot")
+		return r
+	}
+}
+
+// SnapshotCheck reports ok while the store has a cached snapshot.
+func SnapshotCheck(s *state.Store) func(context.Context) contracts.ReadinessCheck {
+	return func(context.Context) contracts.ReadinessCheck {
+		if s.Available() {
+			return contracts.ReadinessCheckOk
+		}
+		return contracts.ReadinessCheckFail
+	}
+}
