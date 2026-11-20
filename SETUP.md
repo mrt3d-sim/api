@@ -11,7 +11,7 @@ General machine setup (Homebrew, Docker, gh, etc.): [../platform/docs/SETUP-MACB
 3. golangci-lint v2: `brew install golangci-lint`.
 4. oapi-codegen is pinned (`v2.8.2`) through the `tool` directive in `go.mod`; do not install it separately. Run it as `go tool oapi-codegen` (via `go generate ./...` or `bash scripts/gen-contracts.sh`).
 5. Docker Desktop for PostgreSQL and RabbitMQ (`make up` in `../platform`).
-6. Optional: `cp .env.example .env` and fill local values (never commit `.env`). Without it the code defaults work against the local stack: `AMQP_URL=amqp://localhost:5672/`, `POSTGRES_DSN=postgres://mrt3d@localhost:5432/mrt3d?sslmode=disable`, port 8080.
+6. Optional: the variables are read from the process environment only; nothing loads `.env` by itself. To use one: `cp .env.example .env`, fill local values (never commit `.env`), then `set -a; . ./.env; set +a` in the shell before `go run`. Without it the code defaults work against the local stack: `AMQP_URL=amqp://localhost:5672/`, `POSTGRES_DSN=postgres://mrt3d@localhost:5432/mrt3d?sslmode=disable`, port 8080.
 
 ## 2. Run
 
