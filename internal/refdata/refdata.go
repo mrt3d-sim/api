@@ -56,6 +56,9 @@ type Repository interface {
 	Timetable(ctx context.Context, stationID string, day contracts.DayType) (contracts.Timetable, bool, error)
 	RecordAlertEvents(ctx context.Context, events []AlertEventRecord) error
 	RecordIncidentEvents(ctx context.Context, events []IncidentEventRecord) error
+	// AlertHistory returns events newest first by recorded_at, ties broken by insertion order descending
+	// (a serial id descending in PostgreSQL). Callers pass limit 1..200; range validation is the HTTP
+	// layer's job, and implementations return an empty result for limit <= 0.
 	AlertHistory(ctx context.Context, limit int) ([]contracts.AlertEvent, error)
 	Ping(ctx context.Context) error
 }
