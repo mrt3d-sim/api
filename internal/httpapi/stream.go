@@ -63,6 +63,12 @@ func (s *server) stream(c *gin.Context) {
 			_ = conn.Close(websocket.StatusTryAgainLater, string(contracts.ReasonKeyStateUnavailable))
 			return
 		case msg := <-sub.C:
+			select {
+			case <-sub.Done:
+				_ = conn.Close(websocket.StatusTryAgainLater, resyncReason)
+				return
+			default:
+			}
 			if holdC != nil {
 				hold.Stop()
 				holdC = nil

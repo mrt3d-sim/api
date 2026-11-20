@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -55,6 +56,9 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 		})
 	}
 
+	if slices.Contains(d.AllowedOrigins, "*") {
+		return nil, errors.New(`httpapi: wildcard origin "*" not allowed; list local origins (API-13)`)
+	}
 	corsCfg := cors.Config{
 		AllowOrigins: d.AllowedOrigins,
 		AllowMethods: []string{http.MethodGet, http.MethodPost, http.MethodDelete, http.MethodOptions},
@@ -78,6 +82,8 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 
 	s := &server{d: d, originHosts: originHosts(d.AllowedOrigins)}
 	r := gin.New()
+	r.RedirectTrailingSlash = false
+	r.RedirectFixedPath = false
 	r.Use(gin.CustomRecovery(func(c *gin.Context, rec any) {
 		d.Log.Error("panic in handler", "path", c.FullPath(), "panic", rec)
 		writeError(c, http.StatusInternalServerError, contracts.ReasonKeyInternalError, "internal error")
@@ -87,7 +93,7 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 		writeError(c, http.StatusNotFound, contracts.ReasonKeyNotFound, "route not found")
 	})
 
-	api := r.Group("", replayGuard(d.Control), validator)
+	api := r.Group("", replayGuard(d.Control), limitBody(maxBodyBytes), validator)
 	contracts.RegisterHandlersWithOptions(api, s, contracts.GinServerOptions{ErrorHandler: bindErrorHandler})
 	r.GET("/api/v1/stream", s.stream)
 	return r, nil
@@ -105,6 +111,23 @@ func replayGuard(ctrl control.Controller) gin.HandlerFunc {
 		if replay && strings.HasPrefix(c.FullPath(), "/api/v1/control/") {
 			writeError(c, http.StatusConflict, contracts.ReasonKeyReplayMode,
 				"control is disabled while replaying a recorded fixture")
+		}
+	}
+}
+
+// maxBodyBytes caps request bodies; control bodies are a few dozen bytes.
+const maxBodyBytes = 64 << 10
+
+// limitBody rejects bodies over max bytes with 400 invalid_request; chunked bodies are cut by
+// http.MaxBytesReader and fail during validation.
+func limitBody(max int64) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.Request.ContentLength > max {
+			writeInvalid(c, []contracts.ErrorDetail{{Path: "", Reason: "maxBytes"}})
+			return
+		}
+		if c.Request.Body != nil {
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, max)
 		}
 	}
 }

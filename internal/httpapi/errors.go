@@ -82,6 +82,10 @@ var unsupportedProperty = regexp.MustCompile(`property "([^"]+)" is unsupported`
 // errorDetails maps one validator error to details: path is a JSON pointer into the body, or
 // "/<name>" for a parameter; reason is the failing schema keyword.
 func errorDetails(err error) []contracts.ErrorDetail {
+	var tooBig *http.MaxBytesError
+	if errors.As(err, &tooBig) {
+		return []contracts.ErrorDetail{{Path: "", Reason: "maxBytes"}}
+	}
 	var re *openapi3filter.RequestError
 	if !errors.As(err, &re) {
 		return []contracts.ErrorDetail{{Path: "", Reason: "invalid"}}
