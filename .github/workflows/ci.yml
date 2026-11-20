@@ -6,9 +6,54 @@ on:
   pull_request:
 
 jobs:
-  lint:
+  test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.1-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_USER: mrt3d
+          POSTGRES_DB: mrt3d
+        ports:
+          - 5432:5432
+      rabbitmq:
+        image: rabbitmq:4.2.1-management-alpine
+        ports:
+          - 5672:5672
     steps:
       - uses: actions/checkout@v4
-      - name: Lint (placeholder)
-        run: echo "lint placeholder - golangci-lint, go test and check-secrets arrive in Phase 1"
+        with:
+          path: api
+      - uses: actions/checkout@v4
+        with:
+          repository: mrt3d-sim/platform
+          path: platform
+          token: ${{ secrets.PLATFORM_READ_TOKEN }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: api/go.mod
+      - name: gofmt
+        working-directory: api
+        run: test -z "$(gofmt -l .)"
+      - name: vet
+        working-directory: api
+        run: go vet ./...
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.14.0
+          working-directory: api
+      - name: contract drift
+        working-directory: api
+        run: bash scripts/check-contracts-drift.sh
+      - name: test
+        working-directory: api
+        env:
+          API_REQUIRE_PLATFORM: "1"
+          API_REQUIRE_INFRA: "1"
+          API_TEST_POSTGRES_DSN: postgres://mrt3d@localhost:5432/mrt3d?sslmode=disable
+          API_TEST_AMQP_URL: amqp://localhost:5672/
+        run: go test -race ./...
+      - name: check-secrets
+        working-directory: api
+        run: bash ../platform/scripts/check-secrets.sh .
