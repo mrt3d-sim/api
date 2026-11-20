@@ -4,10 +4,91 @@
 
 General machine setup (Homebrew, Docker, gh, etc.): [../platform/docs/SETUP-MACBOOK.md](../platform/docs/SETUP-MACBOOK.md).
 
-1. Clone all repos side by side (recommended `~/code/mrt3d-sim/`; any sibling folder works): `gh repo clone mrt3d-sim/api` into the sibling folder, next to `platform`.
-2. Install Go and golangci-lint: `brew install go golangci-lint`. Versions pinned in Phase 1. oapi-codegen is also pinned in Phase 1 (via `go tool` or `tools.go`); do not install it unpinned.
-3. `cp .env.example .env` and fill local values (never commit `.env`).
-4. Run the stack from `../platform` with `make up`, or run this repo alone in replay mode (planned — Phase 1).
-5. Before each commit: `bash ../platform/scripts/check-secrets.sh .`
+## 1. Prerequisites
 
-No product code exists yet; commands in `CLAUDE.md` are planned for Phase 1.
+1. Clone all repos side by side (recommended `~/code/mrt3d-sim/`; any sibling folder works): `gh repo clone mrt3d-sim/api` next to `platform` (and `simulator` for the full stack).
+2. Go 1.27 (`go.mod` says `go 1.27`; the Dockerfile pins `golang:1.27.2`): `brew install go`.
+3. golangci-lint v2: `brew install golangci-lint`.
+4. oapi-codegen is pinned (`v2.8.2`) through the `tool` directive in `go.mod`; do not install it separately. Run it as `go tool oapi-codegen` (via `go generate ./...` or `bash scripts/gen-contracts.sh`).
+5. Docker Desktop for PostgreSQL and RabbitMQ (`make up` in `../platform`).
+6. Optional: `cp .env.example .env` and fill local values (never commit `.env`). Without it the code defaults work against the local stack: `AMQP_URL=amqp://localhost:5672/`, `POSTGRES_DSN=postgres://mrt3d@localhost:5432/mrt3d?sslmode=disable`, port 8080.
+
+## 2. Run
+
+Full stack (postgres, rabbitmq, simulator, and this api built from its Dockerfile, on 127.0.0.1:8080):
+
+```bash
+cd ../platform && make up
+make demo-reset          # resets the simulator via POST /api/v1/control/reset; exits 0 in live mode
+```
+
+Api from source in live mode (stop the compose `api` container first, it holds port 8080: `docker compose stop api` in `../platform`):
+
+```bash
+go run ./cmd/api
+```
+
+Replay mode, no simulator and no RabbitMQ (reference data and history in memory unless `POSTGRES_DSN` is set):
+
+```bash
+go run ./cmd/api --replay ../platform/contracts/fixtures/bhi-weekday-am-peak.ndjson
+go run ./cmd/api --replay <fixture> --replay-speed 10   # 10x pace; 0 = no pacing
+```
+
+Replay stops at the end of the fixture and keeps serving the last state. Controls return 409 `replay_mode` (`make demo-reset` prints `HTTP 409 replay_mode` and exits non-zero).
+
+Watch the stream:
+
+```bash
+go run ./cmd/wsprobe --url ws://localhost:8080/api/v1/stream --n 10
+```
+
+## 3. Test
+
+```bash
+gofmt -l .                              # must print nothing
+go vet ./...
+golangci-lint run
+bash scripts/check-contracts-drift.sh   # regenerates types, fails on drift
+go test -race ./...                     # unit tests; infra tests skip
+```
+
+Integration tests need the local stack (`make up` in `../platform`) and these variables:
+
+| Variable | Effect |
+|---|---|
+| `API_TEST_POSTGRES_DSN` | PostgreSQL for db/migration/seed tests (each test uses its own schema) |
+| `API_TEST_AMQP_URL` | RabbitMQ for event-consumer and request-reply tests |
+| `API_REQUIRE_INFRA=1` | fail instead of skip when the two above are unset |
+| `API_REQUIRE_PLATFORM=1` | fail instead of skip when `../platform` (contracts, fixtures) is missing |
+| `API_LOAD_SECONDS=60` | length of the API-03 fan-out run (`TestStreamFanOut10`) |
+| `API_TEST_BROKER_RESTART=1` | enables `TestReconnectAfterBrokerRestart`, which restarts the compose `rabbitmq` service |
+
+```bash
+API_REQUIRE_PLATFORM=1 API_REQUIRE_INFRA=1 \
+API_TEST_POSTGRES_DSN='postgres://mrt3d@127.0.0.1:55432/mrt3d?sslmode=disable' \
+API_TEST_AMQP_URL='amqp://localhost:5672/' \
+go test -race -count=1 ./...
+
+API_LOAD_SECONDS=60 go test -run TestStreamFanOut10 -count=1 ./internal/httpapi
+API_REQUIRE_INFRA=1 API_TEST_AMQP_URL='amqp://localhost:5672/' API_TEST_BROKER_RESTART=1 \
+go test -run TestReconnectAfterBrokerRestart -count=1 ./internal/amqpio
+```
+
+### Host caveat: another PostgreSQL on port 5432
+
+If another PostgreSQL already listens on 127.0.0.1:5432 on the host (e.g. a Homebrew install), it shadows the compose `postgres` port for host-side tools. Do not stop it; run a separate trust-auth test database on another port and point `API_TEST_POSTGRES_DSN` at it:
+
+```bash
+docker run -d --name mrt3d-api-testdb -p 127.0.0.1:55432:5432 \
+  -e POSTGRES_USER=mrt3d -e POSTGRES_DB=mrt3d -e POSTGRES_HOST_AUTH_METHOD=trust \
+  postgres:18.1-alpine
+```
+
+The compose `api` container is unaffected: it reaches `postgres:5432` on the compose network.
+
+## 4. Before each commit
+
+```bash
+bash ../platform/scripts/check-secrets.sh .
+```

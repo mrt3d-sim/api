@@ -15,14 +15,16 @@ REST + WebSocket backend of the MRT Jakarta 3D station simulation. Consumes simu
 
 ## Commands
 
-All planned — Phase 1 (no product code exists yet):
+Status: Phase 1, M1.3 (API-01…API-13 done; acceptance in `docs/acceptance/2026-11-20-m1.3.md`).
 
-- `go run ./cmd/api` — run the API (planned — Phase 1)
-- `go run ./cmd/api --replay ../platform/contracts/fixtures/<fixture>.ndjson` — replay mode, no simulator or RabbitMQ (planned — Phase 1)
-- `go test ./...` — tests (planned — Phase 1)
-- `golangci-lint run` — lint (planned — Phase 1)
-- `go generate ./...` — regenerate types from `../platform/contracts` (planned — Phase 1)
-- `bash ../platform/scripts/check-secrets.sh .` — run before every commit (works now)
+- `go run ./cmd/api` — run the API in live mode (RabbitMQ + PostgreSQL)
+- `go run ./cmd/api --replay ../platform/contracts/fixtures/bhi-weekday-am-peak.ndjson [--replay-speed N]` — replay mode, no simulator or RabbitMQ; stops at EOF
+- `go run ./cmd/wsprobe --url ws://localhost:8080/api/v1/stream --n 10` — pinned WebSocket client
+- `go test -race ./...` — tests; integration env vars (`API_TEST_POSTGRES_DSN`, `API_TEST_AMQP_URL`, `API_REQUIRE_INFRA`, `API_REQUIRE_PLATFORM`, `API_LOAD_SECONDS`, `API_TEST_BROKER_RESTART`) in SETUP.md
+- `golangci-lint run` — lint
+- `go generate ./...` — regenerate types from `../platform/contracts` (`go tool oapi-codegen`, pinned v2.8.2)
+- `bash scripts/check-contracts-drift.sh` — regenerate and fail on drift
+- `bash ../platform/scripts/check-secrets.sh .` — run before every commit
 
 Full stack: `make up` from `../platform`.
 
