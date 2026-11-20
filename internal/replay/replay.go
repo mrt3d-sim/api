@@ -43,7 +43,7 @@ func load(path string) ([]events.Event, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open replay fixture: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64*1024), maxLine)
 	var evs []events.Event
