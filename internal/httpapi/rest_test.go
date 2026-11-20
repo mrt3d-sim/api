@@ -720,3 +720,62 @@ func TestCORS(t *testing.T) {
 		}
 	})
 }
+
+func TestRouterHardening(t *testing.T) {
+	h := newRouter(t, env{store: storeWith(t, 3)})
+	big := `{"multiplier":5` + strings.Repeat(" ", 70*1024) + `}`
+	tests := []struct {
+		name   string
+		method string
+		path   string
+		body   string
+		code   int
+		reason contracts.ReasonKey
+	}{
+		{"oversize body", "POST", "/api/v1/control/speed", big, http.StatusBadRequest, contracts.ReasonKeyInvalidRequest},
+		{"trailing slash", "GET", "/api/v1/stations/", "", http.StatusNotFound, contracts.ReasonKeyNotFound},
+		{"fixed path case", "GET", "/API/v1/stations", "", http.StatusNotFound, contracts.ReasonKeyNotFound},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			code, body := do(t, h, tc.method, tc.path, tc.body)
+			eb := errBody(t, code, body, tc.code, tc.reason)
+			if tc.reason == contracts.ReasonKeyInvalidRequest && (eb.Details == nil || (*eb.Details)[0].Reason != "maxBytes") {
+				t.Fatalf("details %s", body)
+			}
+		})
+	}
+	t.Run("oversize chunked body", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "http://api.test/api/v1/control/speed", strings.NewReader(big))
+		req.Header.Set("Content-Type", "application/json")
+		req.ContentLength = -1
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		eb := errBody(t, w.Code, w.Body.Bytes(), http.StatusBadRequest, contracts.ReasonKeyInvalidRequest)
+		if eb.Details == nil || (*eb.Details)[0].Reason != "maxBytes" {
+			t.Fatalf("details %s", w.Body.Bytes())
+		}
+	})
+}
+
+func TestNewRouterRejectsWildcardOrigin(t *testing.T) {
+	tests := []struct {
+		name    string
+		origins []string
+		wantErr bool
+	}{
+		{"wildcard", []string{"*"}, true},
+		{"wildcard among listed", []string{"http://localhost:5173", "*"}, true},
+		{"listed", []string{"http://localhost:5173"}, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := httpapi.NewRouter(httpapi.Deps{
+				Store: state.NewStore(), Repo: memRepo(t), Control: &fakeController{}, AllowedOrigins: tc.origins,
+			})
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err %v, wantErr %v", err, tc.wantErr)
+			}
+		})
+	}
+}
