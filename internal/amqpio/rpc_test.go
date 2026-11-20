@@ -19,6 +19,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	amqp "github.com/rabbitmq/amqp091-go"
 
 	"github.com/mrt3d-sim/api/internal/contracts"
 	"github.com/mrt3d-sim/api/internal/contracttest"
@@ -467,5 +468,37 @@ func TestRPCLatencyP95(t *testing.T) {
 	t.Logf("NFR-08 api round trip over %d commands: p50=%v p95=%v p99=%v max=%v", n, pct(50), pct(95), pct(99), lat[n-1])
 	if pct(95) > time.Second {
 		t.Fatalf("p95 %v > 1s", pct(95))
+	}
+}
+
+// TestRPCCommandExpiresInQueue: a command nobody consumed within the reply timeout must not be
+// delivered to a simulator that comes up later.
+func TestRPCCommandExpiresInQueue(t *testing.T) {
+	url := testURL(t)
+	queue := uniqueQueue(t)
+	r := startRPC(t, url, queue, nil)
+	cmd, _ := mustBuild(t, commandCases()[0])
+	if _, err := r.Send(context.Background(), cmd); !errors.Is(err, control.ErrTimeout) {
+		t.Fatalf("want ErrTimeout, got %v", err)
+	}
+
+	conn, err := amqp.Dial(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	ch, err := conn.Channel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = ch.QueueDelete(queue, false, false, false) })
+	deliveries, err := ch.Consume(queue, "", true, false, false, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case d := <-deliveries:
+		t.Fatalf("stale command delivered after timeout: %s", d.Body)
+	case <-time.After(time.Second):
 	}
 }
