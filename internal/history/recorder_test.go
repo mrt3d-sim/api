@@ -89,6 +89,7 @@ type spyRepo struct {
 	*refdata.Memory
 	incidents []refdata.IncidentEventRecord
 	failNext  int
+	wrote     chan struct{}
 }
 
 func (s *spyRepo) RecordIncidentEvents(ctx context.Context, ev []refdata.IncidentEventRecord) error {
@@ -101,7 +102,11 @@ func (s *spyRepo) RecordAlertEvents(ctx context.Context, ev []refdata.AlertEvent
 		s.failNext--
 		return context.DeadlineExceeded
 	}
-	return s.Memory.RecordAlertEvents(ctx, ev)
+	err := s.Memory.RecordAlertEvents(ctx, ev)
+	if s.wrote != nil {
+		s.wrote <- struct{}{}
+	}
+	return err
 }
 
 func alert(id, raised string, cleared *string) contracts.Alert {
@@ -135,16 +140,19 @@ func TestHistoryDedupe(t *testing.T) {
 	}
 }
 
-func TestHistoryRetriesAfterWriteError(t *testing.T) {
-	repo := &spyRepo{Memory: newRepo(t), failNext: 1}
-	rec := history.New(repo, func() time.Time { return stubNow }, logger())
+func TestHistoryRetriesOnTicker(t *testing.T) {
+	repo := &spyRepo{Memory: newRepo(t), failNext: 1, wrote: make(chan struct{}, 4)}
+	rec := history.New(repo, func() time.Time { return stubNow }, logger(), history.WithRetryInterval(5*time.Millisecond))
 	stop := start(t, rec)
 	rec.Observe(deltaEv(1, alert("alr-1", "07:00:00", nil)))
-	time.Sleep(50 * time.Millisecond)
-	rec.Observe(deltaEv(2, alert("alr-2", "07:00:01", nil)))
-	stop()
+	select {
+	case <-repo.wrote:
+	case <-time.After(5 * time.Second):
+		t.Fatal("pending records never retried")
+	}
 	got, _ := repo.AlertHistory(context.Background(), 50)
-	if len(got) != 2 {
+	stop()
+	if len(got) != 1 || got[0].Alert.Id != "alr-1" {
 		t.Fatalf("history = %+v", got)
 	}
 }
