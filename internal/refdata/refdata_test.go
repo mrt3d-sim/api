@@ -1,8 +1,12 @@
 package refdata_test
 
 import (
+	"context"
+	"time"
+
 	"bytes"
 	"encoding/json"
+	"github.com/mrt3d-sim/api/internal/contracts"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -75,7 +79,10 @@ func siblingPath(t *testing.T, rel string, requireIfPlatform bool) string {
 func TestSeedMatchesSiblings(t *testing.T) {
 	t.Run("timetable", func(t *testing.T) {
 		p := siblingPath(t, "platform/docs/research/data/bundaran-hi-timetable.csv", true)
-		want, _ := os.ReadFile(p)
+		want, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
 		got, err := os.ReadFile("seed/timetable.csv")
 		if err != nil {
 			t.Fatal(err)
@@ -87,11 +94,14 @@ func TestSeedMatchesSiblings(t *testing.T) {
 	t.Run("facilities", func(t *testing.T) {
 		p := siblingPath(t, "simulator/internal/seed/facilities.json", false)
 		var want, got any
-		b, _ := os.ReadFile(p)
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if err := json.Unmarshal(b, &want); err != nil {
 			t.Fatal(err)
 		}
-		b, err := os.ReadFile("seed/facilities.json")
+		b, err = os.ReadFile("seed/facilities.json")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -102,4 +112,43 @@ func TestSeedMatchesSiblings(t *testing.T) {
 			t.Fatal("facilities.json differs from simulator copy")
 		}
 	})
+}
+
+func TestAlertHistoryIsolation(t *testing.T) {
+	ctx := context.Background()
+	m := refdata.NewMemory(refdata.Seed{})
+	cleared, inc := "08:10:00", "I1"
+	a := contracts.Alert{
+		Id: "A", RaisedAt: "08:00:00", Params: map[string]string{"k": "v"},
+		ClearedAt: &cleared, IncidentId: &inc,
+	}
+	if err := m.RecordAlertEvents(ctx, []refdata.AlertEventRecord{{Kind: "cleared", Alert: a, RecordedAt: time.Now()}}); err != nil {
+		t.Fatal(err)
+	}
+	a.Params["k"] = "changed"
+	cleared = "99:99:99"
+	inc = "X"
+
+	check := func(label string) contracts.AlertEvent {
+		h, err := m.AlertHistory(ctx, 5)
+		if err != nil || len(h) != 1 {
+			t.Fatalf("%s: h=%v err=%v", label, h, err)
+		}
+		e := h[0].Alert
+		if e.Params["k"] != "v" || *e.ClearedAt != "08:10:00" || *e.IncidentId != "I1" {
+			t.Fatalf("%s: stored alert mutated: %+v", label, e)
+		}
+		return h[0]
+	}
+	got := check("after caller mutation")
+	got.Alert.Params["k"] = "x"
+	*got.Alert.ClearedAt = "x"
+	*got.Alert.IncidentId = "x"
+	check("after reader mutation")
+
+	for _, limit := range []int{0, -1} {
+		if h, err := m.AlertHistory(ctx, limit); err != nil || len(h) != 0 {
+			t.Fatalf("limit %d: h=%v err=%v", limit, h, err)
+		}
+	}
 }

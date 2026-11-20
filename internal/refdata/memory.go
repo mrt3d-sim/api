@@ -76,7 +76,7 @@ func (m *Memory) RecordAlertEvents(_ context.Context, events []AlertEventRecord)
 		}
 		m.seen[key] = struct{}{}
 		m.alerts = append(m.alerts, contracts.AlertEvent{
-			Alert: e.Alert, Kind: contracts.AlertEventKind(e.Kind), RecordedAt: e.RecordedAt,
+			Alert: cloneAlert(e.Alert), Kind: contracts.AlertEventKind(e.Kind), RecordedAt: e.RecordedAt,
 		})
 	}
 	return nil
@@ -94,13 +94,37 @@ func (m *Memory) RecordIncidentEvents(_ context.Context, events []IncidentEventR
 func (m *Memory) AlertHistory(_ context.Context, limit int) ([]contracts.AlertEvent, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if limit <= 0 {
+		return []contracts.AlertEvent{}, nil
+	}
 	out := make([]contracts.AlertEvent, 0, len(m.alerts))
 	for i := len(m.alerts) - 1; i >= 0; i-- {
-		out = append(out, m.alerts[i])
+		ev := m.alerts[i]
+		ev.Alert = cloneAlert(ev.Alert)
+		out = append(out, ev)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].RecordedAt.After(out[j].RecordedAt) })
-	if limit >= 0 && limit < len(out) {
+	if limit < len(out) {
 		out = out[:limit]
 	}
 	return out, nil
+}
+
+func cloneAlert(a contracts.Alert) contracts.Alert {
+	if a.Params != nil {
+		p := make(map[string]string, len(a.Params))
+		for k, v := range a.Params {
+			p[k] = v
+		}
+		a.Params = p
+	}
+	if a.ClearedAt != nil {
+		v := *a.ClearedAt
+		a.ClearedAt = &v
+	}
+	if a.IncidentId != nil {
+		v := *a.IncidentId
+		a.IncidentId = &v
+	}
+	return a
 }
