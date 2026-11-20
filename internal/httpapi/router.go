@@ -76,7 +76,7 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 		MultiErrorHandler: multiErrorHandler,
 	})
 
-	s := &server{d: d}
+	s := &server{d: d, originHosts: originHosts(d.AllowedOrigins)}
 	r := gin.New()
 	r.Use(gin.CustomRecovery(func(c *gin.Context, rec any) {
 		d.Log.Error("panic in handler", "path", c.FullPath(), "panic", rec)
@@ -89,6 +89,7 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 
 	api := r.Group("", replayGuard(d.Control), validator)
 	contracts.RegisterHandlersWithOptions(api, s, contracts.GinServerOptions{ErrorHandler: bindErrorHandler})
+	r.GET("/api/v1/stream", s.stream)
 	return r, nil
 }
 

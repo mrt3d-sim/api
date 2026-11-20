@@ -21,7 +21,8 @@ const (
 )
 
 type server struct {
-	d Deps
+	d           Deps
+	originHosts []string
 }
 
 var _ contracts.ServerInterface = (*server)(nil)
