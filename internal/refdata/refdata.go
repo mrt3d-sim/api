@@ -100,7 +100,7 @@ func LoadSeed() (Seed, error) {
 	if err != nil {
 		return seed, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	r := csv.NewReader(f)
 	if _, err := r.Read(); err != nil {
 		return seed, fmt.Errorf("timetable.csv header: %w", err)
