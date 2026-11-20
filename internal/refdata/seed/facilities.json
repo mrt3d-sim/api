@@ -1,0 +1,202 @@
+[
+ {
+  "id": "ESC-C1",
+  "type": "escalator",
+  "level": "concourse",
+  "label": {
+   "id": "Eskalator 1, concourse",
+   "en": "Escalator 1, concourse"
+  },
+  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+ },
+ {
+  "id": "ESC-C2",
+  "type": "escalator",
+  "level": "concourse",
+  "label": {
+   "id": "Eskalator 2, concourse",
+   "en": "Escalator 2, concourse"
+  },
+  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+ },
+ {
+  "id": "ESC-C3",
+  "type": "escalator",
+  "level": "concourse",
+  "label": {
+   "id": "Eskalator 3, concourse",
+   "en": "Escalator 3, concourse"
+  },
+  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+ },
+ {
+  "id": "ESC-C4",
+  "type": "escalator",
+  "level": "concourse",
+  "label": {
+   "id": "Eskalator 4, concourse",
+   "en": "Escalator 4, concourse"
+  },
+  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+ },
+ {
+  "id": "ESC-P1",
+  "type": "escalator",
+  "level": "platform",
+  "label": {
+   "id": "Eskalator 1, peron",
+   "en": "Escalator 1, platform"
+  },
+  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+ },
+ {
+  "id": "ESC-P2",
+  "type": "escalator",
+  "level": "platform",
+  "label": {
+   "id": "Eskalator 2, peron",
+   "en": "Escalator 2, platform"
+  },
+  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+ },
+ {
+  "id": "ESC-P3",
+  "type": "escalator",
+  "level": "platform",
+  "label": {
+   "id": "Eskalator 3, peron",
+   "en": "Escalator 3, platform"
+  },
+  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+ },
+ {
+  "id": "ESC-P4",
+  "type": "escalator",
+  "level": "platform",
+  "label": {
+   "id": "Eskalator 4, peron",
+   "en": "Escalator 4, platform"
+  },
+  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+ },
+ {
+  "id": "STR-C1",
+  "type": "stair",
+  "level": "concourse",
+  "label": {
+   "id": "Tangga 1, concourse",
+   "en": "Stairs 1, concourse"
+  },
+  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+ },
+ {
+  "id": "STR-C2",
+  "type": "stair",
+  "level": "concourse",
+  "label": {
+   "id": "Tangga 2, concourse",
+   "en": "Stairs 2, concourse"
+  },
+  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+ },
+ {
+  "id": "STR-P1",
+  "type": "stair",
+  "level": "platform",
+  "label": {
+   "id": "Tangga 1, peron",
+   "en": "Stairs 1, platform"
+  },
+  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+ },
+ {
+  "id": "STR-P2",
+  "type": "stair",
+  "level": "platform",
+  "label": {
+   "id": "Tangga 2, peron",
+   "en": "Stairs 2, platform"
+  },
+  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+ },
+ {
+  "id": "STR-P3",
+  "type": "stair",
+  "level": "platform",
+  "label": {
+   "id": "Tangga 3, peron",
+   "en": "Stairs 3, platform"
+  },
+  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+ },
+ {
+  "id": "STR-P4",
+  "type": "stair",
+  "level": "platform",
+  "label": {
+   "id": "Tangga 4, peron",
+   "en": "Stairs 4, platform"
+  },
+  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+ },
+ {
+  "id": "STR-P5",
+  "type": "stair",
+  "level": "platform",
+  "label": {
+   "id": "Tangga 5, peron",
+   "en": "Stairs 5, platform"
+  },
+  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+ },
+ {
+  "id": "LFT-1",
+  "type": "lift",
+  "level": "concourse",
+  "label": {
+   "id": "Lift 1, concourse",
+   "en": "Lift 1, concourse"
+  },
+  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+ },
+ {
+  "id": "GATE-1",
+  "type": "gate_array",
+  "level": "concourse",
+  "label": {
+   "id": "Gerbang tiket 1, concourse",
+   "en": "Gate array 1, concourse"
+  },
+  "source": "assumption — 2 gate arrays from photos; owner site check pending"
+ },
+ {
+  "id": "GATE-2",
+  "type": "gate_array",
+  "level": "concourse",
+  "label": {
+   "id": "Gerbang tiket 2, concourse",
+   "en": "Gate array 2, concourse"
+  },
+  "source": "assumption — 2 gate arrays from photos; owner site check pending"
+ },
+ {
+  "id": "PSD-1",
+  "type": "platform_screen_doors",
+  "level": "platform",
+  "label": {
+   "id": "Pintu peron 1, peron",
+   "en": "Platform screen doors 1, platform"
+  },
+  "source": "assumption — one PSD set per platform side"
+ },
+ {
+  "id": "PSD-2",
+  "type": "platform_screen_doors",
+  "level": "platform",
+  "label": {
+   "id": "Pintu peron 2, peron",
+   "en": "Platform screen doors 2, platform"
+  },
+  "source": "assumption — one PSD set per platform side"
+ }
+]
