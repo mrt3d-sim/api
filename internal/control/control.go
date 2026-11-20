@@ -28,6 +28,8 @@ func (e *RejectError) Error() string {
 }
 
 // Controller sends one command and waits for its ack. A reject is returned as *RejectError.
+// The live implementation is amqpio.RPC (RabbitMQ request-reply, 2 s timeout); Replay serves
+// replay mode.
 type Controller interface {
 	Send(ctx context.Context, cmd contracts.Command) (contracts.CommandAck, error)
 }

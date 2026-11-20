@@ -1,5 +1,5 @@
 // Package amqpio connects the api to RabbitMQ: a self-healing connection, the simulator event
-// consumer and (task 9) the command request-reply client.
+// consumer and the command request-reply client.
 package amqpio
 
 import (
