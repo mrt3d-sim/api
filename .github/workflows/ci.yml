@@ -17,10 +17,20 @@ jobs:
           POSTGRES_DB: mrt3d
         ports:
           - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mrt3d"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
       rabbitmq:
         image: rabbitmq:4.2.1-management-alpine
         ports:
           - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
         with:
