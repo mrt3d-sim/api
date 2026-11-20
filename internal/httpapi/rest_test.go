@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -775,6 +777,53 @@ func TestNewRouterRejectsWildcardOrigin(t *testing.T) {
 			})
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("err %v, wantErr %v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+type logCounter struct{ errors atomic.Int64 }
+
+func (h *logCounter) Enabled(context.Context, slog.Level) bool { return true }
+func (h *logCounter) Handle(_ context.Context, r slog.Record) error {
+	if r.Level >= slog.LevelError {
+		h.errors.Add(1)
+	}
+	return nil
+}
+func (h *logCounter) WithAttrs([]slog.Attr) slog.Handler { return h }
+func (h *logCounter) WithGroup(string) slog.Handler      { return h }
+
+func TestControlContextErrors(t *testing.T) {
+	cases := []struct {
+		name       string
+		err        error
+		wantStatus int
+		wantReason contracts.ReasonKey
+	}{
+		{"deadline", context.DeadlineExceeded, http.StatusGatewayTimeout, contracts.ReasonKeySimulatorTimeout},
+		{"wrapped deadline", fmt.Errorf("send: %w", context.DeadlineExceeded), http.StatusGatewayTimeout, contracts.ReasonKeySimulatorTimeout},
+		{"canceled", context.Canceled, 499, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			lc := &logCounter{}
+			ctrl := &fakeController{result: func(contracts.Command) fakeResult { return fakeResult{err: tc.err} }}
+			r, err := httpapi.NewRouter(httpapi.Deps{
+				Store: storeWith(t, 3), Repo: memRepo(t), Control: ctrl,
+				AllowedOrigins: testOrigins, Log: slog.New(lc),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			code, body := do(t, r, "POST", "/api/v1/control/pause", "")
+			if tc.wantReason != "" {
+				errBody(t, code, body, tc.wantStatus, tc.wantReason)
+			} else if code != tc.wantStatus || len(body) != 0 {
+				t.Fatalf("status %d body %q, want %d empty", code, body, tc.wantStatus)
+			}
+			if n := lc.errors.Load(); n != 0 {
+				t.Fatalf("%d error logs, want 0", n)
 			}
 		})
 	}

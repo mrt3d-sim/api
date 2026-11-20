@@ -165,7 +165,7 @@ func (r *Repo) AlertHistory(ctx context.Context, limit int) ([]contracts.AlertEv
 		if err := rows.Scan(&kind, &payload, &at); err != nil {
 			return nil, err
 		}
-		ev := contracts.AlertEvent{Kind: contracts.AlertEventKind(kind), RecordedAt: at}
+		ev := contracts.AlertEvent{Kind: contracts.AlertEventKind(kind), RecordedAt: at.UTC()}
 		if err := json.Unmarshal(payload, &ev.Alert); err != nil {
 			return nil, err
 		}

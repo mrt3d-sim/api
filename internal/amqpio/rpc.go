@@ -130,6 +130,9 @@ func (r *RPC) Send(ctx context.Context, cmd contracts.Command) (contracts.Comman
 		r.log.Warn("command timed out", "command", string(head.Command), "correlation_id", id)
 		return contracts.CommandAck{}, control.ErrTimeout
 	case <-ctx.Done():
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return contracts.CommandAck{}, control.ErrTimeout
+		}
 		return contracts.CommandAck{}, ctx.Err()
 	}
 }

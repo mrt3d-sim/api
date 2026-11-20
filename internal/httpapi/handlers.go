@@ -222,6 +222,9 @@ func decodeBody(c *gin.Context, v any) bool {
 	return true
 }
 
+// statusClientClosed is logged when the client went away mid-wait; nobody reads the response.
+const statusClientClosed = 499
+
 // rebuildCommands produce a rebuild delta whose snapshot is always forwarded (decision 3a).
 var rebuildCommands = map[contracts.CommandName]bool{
 	contracts.CommandNameJump:       true,
@@ -253,7 +256,10 @@ func (s *server) send(c *gin.Context, name contracts.CommandName, incidentID *st
 	case errors.Is(err, control.ErrBrokerUnavailable):
 		writeError(c, http.StatusServiceUnavailable, contracts.ReasonKeyBrokerUnavailable, "rabbitmq connection is down")
 		return
-	case errors.Is(err, control.ErrTimeout):
+	case errors.Is(err, context.Canceled):
+		c.AbortWithStatus(statusClientClosed)
+		return
+	case errors.Is(err, control.ErrTimeout), errors.Is(err, context.DeadlineExceeded):
 		writeCorrelatedError(c, http.StatusGatewayTimeout, contracts.ReasonKeySimulatorTimeout,
 			"no simulator reply within 2s", id)
 		return
