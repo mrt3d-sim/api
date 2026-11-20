@@ -140,6 +140,11 @@ func RepositoryContract(t *testing.T, newRepo func(t *testing.T) refdata.Reposit
 		if err != nil {
 			t.Fatal(err)
 		}
+		for _, e := range h {
+			if e.RecordedAt.Location() != time.UTC {
+				t.Fatalf("recorded_at location %v, want UTC", e.RecordedAt.Location())
+			}
+		}
 		got := make([]string, len(h))
 		for i, e := range h {
 			got[i] = string(e.Kind) + ":" + e.Alert.Id
