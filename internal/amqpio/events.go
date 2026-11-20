@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 
@@ -19,78 +20,92 @@ func ConsumeEvents(ctx context.Context, c *Conn, exchange string, apply func(eve
 	return consume(ctx, c, exchange, apply, nil)
 }
 
-func consume(ctx context.Context, c *Conn, exchange string, apply func(events.Event), onReady func()) error {
+func consume(ctx context.Context, c *Conn, exchange string, apply func(events.Event), onReady func(queue string)) error {
 	var gen uint64
 	for {
-		g, err := c.await(ctx, gen)
-		if err != nil {
-			if errors.Is(err, ErrDisconnected) || ctx.Err() != nil {
-				return nil
+		if !c.isCurrent(gen) {
+			g, err := c.await(ctx, gen)
+			if err != nil {
+				if errors.Is(err, ErrDisconnected) || ctx.Err() != nil {
+					return nil
+				}
+				return err
 			}
-			return err
+			gen = g
 		}
-		gen = g
 		ch, _, err := c.Channel(ctx)
 		if err != nil {
+			c.log.Warn("event consumer channel failed, retrying", "err", err)
+			if !c.sleepCtx(ctx, retryDelay) {
+				return nil
+			}
 			continue
 		}
-		deliveries, err := subscribe(ch, exchange)
+		deliveries, queue, err := subscribe(ch, exchange)
 		if err != nil {
-			c.log.Warn("event consumer setup failed, waiting for reconnect", "exchange", exchange, "err", err)
+			c.log.Warn("event consumer setup failed, retrying", "exchange", exchange, "err", err)
 			_ = ch.Close()
-			if !c.waitChange(ctx, gen) {
+			if !c.sleepCtx(ctx, retryDelay) {
 				return nil
 			}
 			continue
 		}
 		if onReady != nil {
-			onReady()
+			onReady(queue)
 		}
 		pump(ctx, c.log, deliveries, apply)
 		_ = ch.Close()
 		if ctx.Err() != nil {
 			return nil
 		}
+		// Channel-level loss (consumer cancelled, queue deleted) with the connection still up
+		// resubscribes on the same generation; a lost connection waits for the next one.
+		c.log.Warn("event consumer stopped, resubscribing")
+		if !c.sleepCtx(ctx, retryDelay) {
+			return nil
+		}
 	}
 }
 
-// waitChange waits until the connection generation moves past gen or the connection goes down.
-func (c *Conn) waitChange(ctx context.Context, gen uint64) bool {
+// retryDelay spaces resubscribe attempts while the connection is still up.
+const retryDelay = 500 * time.Millisecond
+
+// isCurrent reports whether gen is the live connection generation.
+func (c *Conn) isCurrent(gen uint64) bool {
 	c.mu.Lock()
-	changed := c.changed
-	same := c.gen == gen && c.cur != nil
-	c.mu.Unlock()
-	if !same {
-		return ctx.Err() == nil
-	}
+	defer c.mu.Unlock()
+	return gen != 0 && c.cur != nil && c.gen == gen && !c.cur.IsClosed()
+}
+
+func (c *Conn) sleepCtx(ctx context.Context, d time.Duration) bool {
 	select {
 	case <-ctx.Done():
 		return false
 	case <-c.stop:
 		return false
-	case <-changed:
+	case <-time.After(d):
 		return true
 	}
 }
 
-func subscribe(ch *amqp.Channel, exchange string) (<-chan amqp.Delivery, error) {
+func subscribe(ch *amqp.Channel, exchange string) (<-chan amqp.Delivery, string, error) {
 	if err := ch.ExchangeDeclare(exchange, "topic", true, false, false, false, nil); err != nil {
-		return nil, fmt.Errorf("declare exchange %s: %w", exchange, err)
+		return nil, "", fmt.Errorf("declare exchange %s: %w", exchange, err)
 	}
 	q, err := ch.QueueDeclare("", false, true, true, false, nil)
 	if err != nil {
-		return nil, fmt.Errorf("declare queue: %w", err)
+		return nil, "", fmt.Errorf("declare queue: %w", err)
 	}
 	for _, key := range []string{string(events.KindSnapshot), string(events.KindDelta)} {
 		if err := ch.QueueBind(q.Name, key, exchange, false, nil); err != nil {
-			return nil, fmt.Errorf("bind %s: %w", key, err)
+			return nil, "", fmt.Errorf("bind %s: %w", key, err)
 		}
 	}
 	d, err := ch.Consume(q.Name, "", true, true, false, false, nil)
 	if err != nil {
-		return nil, fmt.Errorf("consume: %w", err)
+		return nil, "", fmt.Errorf("consume: %w", err)
 	}
-	return d, nil
+	return d, q.Name, nil
 }
 
 func pump(ctx context.Context, log *slog.Logger, deliveries <-chan amqp.Delivery, apply func(events.Event)) {
