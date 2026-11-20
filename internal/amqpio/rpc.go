@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"sync"
 	"time"
 
@@ -20,7 +21,7 @@ const DefaultCommandTimeout = 2 * time.Second
 
 var _ control.Controller = (*RPC)(nil)
 
-// RPC forwards commands to the simulator over the durable command queue and waits for the reply
+// RPC forwards commands to the simulator over the durable command queue (messages are transient and expire after the timeout, so a stale command never runs late) and waits for the reply
 // on a server-named exclusive reply queue, matched by correlation id. It is the live
 // control.Controller. The reply queue is redeclared per connection generation and after a
 // channel loss on the same connection.
@@ -108,7 +109,8 @@ func (r *RPC) Send(ctx context.Context, cmd contracts.Command) (contracts.Comman
 	pctx, cancel := context.WithDeadline(ctx, deadline)
 	err = sess.ch.PublishWithContext(pctx, "", r.queue, false, false, amqp.Publishing{
 		ContentType:   "application/json",
-		DeliveryMode:  amqp.Persistent,
+		DeliveryMode:  amqp.Transient,
+		Expiration:    strconv.FormatInt(r.timeout.Milliseconds(), 10),
 		CorrelationId: id,
 		ReplyTo:       sess.replyQueue,
 		Body:          body,
