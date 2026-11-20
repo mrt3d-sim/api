@@ -1,0 +1,200 @@
+package history_test
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/mrt3d-sim/api/internal/contracts"
+	"github.com/mrt3d-sim/api/internal/contracttest"
+	"github.com/mrt3d-sim/api/internal/events"
+	"github.com/mrt3d-sim/api/internal/history"
+	"github.com/mrt3d-sim/api/internal/refdata"
+	"github.com/mrt3d-sim/api/internal/replay"
+	"github.com/mrt3d-sim/api/internal/state"
+)
+
+var stubNow = time.Date(2026, 11, 20, 8, 0, 0, 0, time.FixedZone("X", 7*3600))
+
+func newRepo(t *testing.T) *refdata.Memory {
+	t.Helper()
+	seed, err := refdata.LoadSeed()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return refdata.NewMemory(seed)
+}
+
+func logger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+// start runs the recorder; stop cancels and waits until it has flushed.
+func start(t *testing.T, rec *history.Recorder) (stop func()) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- rec.Run(ctx) }()
+	return func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func replayInto(t *testing.T, path string, repo refdata.Repository) {
+	t.Helper()
+	rec := history.New(repo, func() time.Time { return stubNow }, logger())
+	store := state.NewStore()
+	store.OnApplied(rec.Observe)
+	stop := start(t, rec)
+	if err := replay.Run(context.Background(), replay.Options{Path: path}, func(ev events.Event) { store.Apply(ev) }); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+}
+
+func TestHistoryFromMini(t *testing.T) {
+	repo := newRepo(t)
+	replayInto(t, "../../testdata/mini.ndjson", repo)
+	got, err := repo.AlertHistory(context.Background(), 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Kind != "cleared" || got[1].Kind != "raised" {
+		t.Fatalf("history = %+v", got)
+	}
+	for _, e := range got {
+		if e.Alert.Id != "alr-0001" || !e.RecordedAt.Equal(stubNow) || e.RecordedAt.Location() != time.UTC {
+			t.Fatalf("event = %+v", e)
+		}
+	}
+	if got[0].Alert.ClearedAt == nil || got[1].Alert.ClearedAt != nil {
+		t.Fatalf("cleared_at wrong: %+v", got)
+	}
+}
+
+func TestHistoryIncidents(t *testing.T) {
+	repo := &spyRepo{Memory: newRepo(t)}
+	replayInto(t, "../../testdata/mini.ndjson", repo)
+	if len(repo.incidents) != 2 || repo.incidents[0].Kind != "raised" || repo.incidents[1].Kind != "cleared" ||
+		repo.incidents[0].Incident.Id != "inc-0001" || !repo.incidents[0].RecordedAt.Equal(stubNow) {
+		t.Fatalf("incidents = %+v", repo.incidents)
+	}
+}
+
+type spyRepo struct {
+	*refdata.Memory
+	incidents []refdata.IncidentEventRecord
+	failNext  int
+}
+
+func (s *spyRepo) RecordIncidentEvents(ctx context.Context, ev []refdata.IncidentEventRecord) error {
+	s.incidents = append(s.incidents, ev...)
+	return s.Memory.RecordIncidentEvents(ctx, ev)
+}
+
+func (s *spyRepo) RecordAlertEvents(ctx context.Context, ev []refdata.AlertEventRecord) error {
+	if s.failNext > 0 {
+		s.failNext--
+		return context.DeadlineExceeded
+	}
+	return s.Memory.RecordAlertEvents(ctx, ev)
+}
+
+func alert(id, raised string, cleared *string) contracts.Alert {
+	return contracts.Alert{Id: id, RaisedAt: raised, ClearedAt: cleared, Params: map[string]string{}}
+}
+
+func snapEv(seq int64, alerts ...contracts.Alert) events.Event {
+	return events.Event{Kind: events.KindSnapshot, Seq: seq, Snapshot: &contracts.Snapshot{Alerts: alerts, Incidents: []contracts.Incident{}}}
+}
+
+func deltaEv(seq int64, alerts ...contracts.Alert) events.Event {
+	return events.Event{Kind: events.KindDelta, Seq: seq, Delta: &contracts.Delta{Alerts: &alerts}}
+}
+
+func TestHistoryDedupe(t *testing.T) {
+	cleared := "07:10:00"
+	repo := newRepo(t)
+	rec := history.New(repo, func() time.Time { return stubNow }, logger())
+	stop := start(t, rec)
+	rec.Observe(deltaEv(1, alert("alr-1", "07:00:00", nil)))
+	rec.Observe(snapEv(2, alert("alr-1", "07:00:00", nil)))
+	rec.Observe(snapEv(3, alert("alr-1", "07:00:00", nil)))
+	rec.Observe(deltaEv(4, alert("alr-1", "07:00:00", &cleared)))
+	rec.Observe(snapEv(5, alert("alr-1", "07:00:00", &cleared)))
+	rec.Observe(snapEv(0, alert("alr-1", "07:00:00", &cleared))) // after Restarted
+	rec.Observe(deltaEv(1, alert("alr-1", "07:00:00", nil)))
+	stop()
+	got, _ := repo.AlertHistory(context.Background(), 50)
+	if len(got) != 2 || got[0].Kind != "cleared" || got[1].Kind != "raised" {
+		t.Fatalf("history = %+v", got)
+	}
+}
+
+func TestHistoryRetriesAfterWriteError(t *testing.T) {
+	repo := &spyRepo{Memory: newRepo(t), failNext: 1}
+	rec := history.New(repo, func() time.Time { return stubNow }, logger())
+	stop := start(t, rec)
+	rec.Observe(deltaEv(1, alert("alr-1", "07:00:00", nil)))
+	time.Sleep(50 * time.Millisecond)
+	rec.Observe(deltaEv(2, alert("alr-2", "07:00:01", nil)))
+	stop()
+	got, _ := repo.AlertHistory(context.Background(), 50)
+	if len(got) != 2 {
+		t.Fatalf("history = %+v", got)
+	}
+}
+
+func TestObserveNeverBlocks(t *testing.T) {
+	rec := history.New(newRepo(t), time.Now, logger())
+	done := make(chan struct{})
+	go func() {
+		for i := 0; i < 10000; i++ {
+			rec.Observe(deltaEv(int64(i), alert("a", "07:00:00", nil)))
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Observe blocked")
+	}
+}
+
+func TestHistoryPLAT06(t *testing.T) {
+	repo := newRepo(t)
+	replayInto(t, contracttest.ContractsDir(t)+"/fixtures/bhi-weekday-am-peak.ndjson", repo)
+	got, err := repo.AlertHistory(context.Background(), 200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 8 {
+		t.Fatalf("len = %d: %+v", len(got), got)
+	}
+	kinds := map[string]map[contracts.AlertEventKind]bool{}
+	for _, e := range got {
+		if kinds[e.Alert.Id] == nil {
+			kinds[e.Alert.Id] = map[contracts.AlertEventKind]bool{}
+		}
+		kinds[e.Alert.Id][e.Kind] = true
+		if e.Alert.Id == "alr-0004" {
+			if e.Alert.Subject.Id != "ESC-P2" || e.Alert.IncidentId == nil || *e.Alert.IncidentId != "inc-0001" {
+				t.Fatalf("alr-0004 = %+v", e.Alert)
+			}
+		}
+	}
+	for _, id := range []string{"alr-0004", "alr-0005", "alr-0006", "alr-0007"} {
+		if !kinds[id]["raised"] || !kinds[id]["cleared"] {
+			t.Fatalf("%s kinds = %v", id, kinds[id])
+		}
+	}
+	body, err := json.Marshal(map[string]any{"events": got})
+	if err != nil {
+		t.Fatal(err)
+	}
+	contracttest.Validate(t, "AlertHistory", body)
+}
