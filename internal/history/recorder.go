@@ -15,8 +15,11 @@ import (
 const (
 	queueSize = 4096
 	batchMax  = 256
-	kindRaise = "raised"
-	kindClear = "cleared"
+
+	defaultRetryInterval = time.Second
+	writeTimeout         = 5 * time.Second
+	kindRaise            = "raised"
+	kindClear            = "cleared"
 )
 
 // Recorder turns applied events into raised/cleared history records. Observe is safe to call
@@ -27,17 +30,32 @@ type Recorder struct {
 	log  *slog.Logger
 	in   chan events.Event
 
+	retryEvery time.Duration
+
 	seen      map[string]struct{}
 	alerts    []refdata.AlertEventRecord
 	incidents []refdata.IncidentEventRecord
 }
 
-func New(repo refdata.Repository, now func() time.Time, log *slog.Logger) *Recorder {
-	return &Recorder{
+// Option configures a Recorder.
+type Option func(*Recorder)
+
+// WithRetryInterval sets how often pending records are retried after a failed write.
+func WithRetryInterval(d time.Duration) Option {
+	return func(r *Recorder) { r.retryEvery = d }
+}
+
+func New(repo refdata.Repository, now func() time.Time, log *slog.Logger, opts ...Option) *Recorder {
+	r := &Recorder{
 		repo: repo, now: now, log: log,
-		in:   make(chan events.Event, queueSize),
-		seen: map[string]struct{}{},
+		in:         make(chan events.Event, queueSize),
+		seen:       map[string]struct{}{},
+		retryEvery: defaultRetryInterval,
 	}
+	for _, o := range opts {
+		o(r)
+	}
+	return r
 }
 
 // Observe enqueues ev without blocking; when the queue is full the event is dropped with a warning.
@@ -52,8 +70,14 @@ func (r *Recorder) Observe(ev events.Event) {
 // Run writes batches until ctx is cancelled, then drains the queue, makes a final write
 // attempt and returns. Write errors are logged and retried with the next batch.
 func (r *Recorder) Run(ctx context.Context) error {
+	tick := time.NewTicker(r.retryEvery)
+	defer tick.Stop()
 	for {
 		select {
+		case <-tick.C:
+			if len(r.alerts) > 0 || len(r.incidents) > 0 {
+				r.flush(ctx)
+			}
 		case <-ctx.Done():
 			for {
 				select {
@@ -131,7 +155,9 @@ func (r *Recorder) deriveIncidents(list []contracts.Incident) {
 }
 
 // flush writes pending records; on error they stay pending for the next batch.
-func (r *Recorder) flush(ctx context.Context) {
+func (r *Recorder) flush(parent context.Context) {
+	ctx, cancel := context.WithTimeout(parent, writeTimeout)
+	defer cancel()
 	if len(r.alerts) > 0 {
 		if err := r.repo.RecordAlertEvents(ctx, r.alerts); err != nil {
 			r.log.Warn("record alert events failed, will retry", "pending", len(r.alerts), "error", err)
