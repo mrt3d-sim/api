@@ -188,9 +188,15 @@ func (c *Conn) redact(err error) string {
 	}
 	if u.User != nil {
 		info := u.User.String()
-		msg = strings.ReplaceAll(msg, info, "xxxxx")
+		parts := []string{info}
 		if _, rest, ok := strings.Cut(info, ":"); ok && rest != "" {
-			msg = strings.ReplaceAll(msg, rest, "xxxxx")
+			parts = append(parts, rest)
+			if dec, err := url.PathUnescape(rest); err == nil {
+				parts = append(parts, dec)
+			}
+		}
+		for _, p := range parts {
+			msg = strings.ReplaceAll(msg, p, "xxxxx")
 		}
 	}
 	return msg

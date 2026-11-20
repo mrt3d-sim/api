@@ -5,8 +5,10 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -72,7 +74,8 @@ type harness struct {
 	exchange string
 	store    *state.Store
 	pub      *amqp.Channel
-	ready    chan struct{}
+	ready    chan string
+	queue    string
 }
 
 // start dials, runs the consumer into a fresh store and waits until its queue is bound.
@@ -81,11 +84,11 @@ func start(t *testing.T) *harness {
 	url := testURL(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	c := Dial(ctx, url, nil)
-	ready := make(chan struct{}, 8)
+	ready := make(chan string, 8)
 	h := &harness{conn: c, exchange: uniqueExchange(t), store: state.NewStore(), ready: ready}
 	done := make(chan error, 1)
 	go func() {
-		done <- consume(ctx, c, h.exchange, func(ev events.Event) { h.store.Apply(ev) }, func() { ready <- struct{}{} })
+		done <- consume(ctx, c, h.exchange, func(ev events.Event) { h.store.Apply(ev) }, func(q string) { ready <- q })
 	}()
 	t.Cleanup(func() {
 		cancel()
@@ -96,7 +99,7 @@ func start(t *testing.T) *harness {
 		_ = c.Close()
 	})
 	select {
-	case <-ready:
+	case h.queue = <-ready:
 	case <-time.After(10 * time.Second):
 		t.Fatal("consumer not ready")
 	}
@@ -202,8 +205,6 @@ func TestReconnectAfterBrokerRestart(t *testing.T) {
 	}
 	h := start(t)
 	lines := fixtureLines(t)
-	h.publish(t, "snapshot", lines[0].raw)
-	h.waitSeq(t, 0)
 
 	out, err := exec.Command("docker", "compose", "-f", "../../../platform/docker-compose.yml", "restart", "rabbitmq").CombinedOutput()
 	if err != nil {
@@ -212,7 +213,7 @@ func TestReconnectAfterBrokerRestart(t *testing.T) {
 	waitHealthy(t, h.conn, true, 30*time.Second)
 
 	select {
-	case <-h.ready:
+	case h.queue = <-h.ready:
 	case <-time.After(30 * time.Second):
 		t.Fatal("consumer did not resume after restart")
 	}
@@ -226,4 +227,46 @@ func TestReconnectAfterBrokerRestart(t *testing.T) {
 	// Deltas published after the restart apply on top of the post-restart snapshot.
 	h.publish(t, lines[1].key, lines[1].raw)
 	h.waitSeq(t, 1)
+}
+
+func TestResubscribeAfterQueueDeleted(t *testing.T) {
+	h := start(t)
+	lines := fixtureLines(t)
+	h.publish(t, "snapshot", lines[0].raw)
+	h.waitSeq(t, 0)
+
+	ch, _, err := h.conn.Channel(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ch.QueueDelete(h.queue, false, false, false); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case h.queue = <-h.ready:
+	case <-time.After(10 * time.Second):
+		t.Fatal("consumer did not resubscribe")
+	}
+	if !h.conn.Healthy() {
+		t.Fatal("connection must stay up")
+	}
+	h.publish(t, "snapshot", lines[0].raw)
+	h.publish(t, lines[1].key, lines[1].raw)
+	h.waitSeq(t, 1)
+}
+
+func TestRedactEncodedSecret(t *testing.T) {
+	c := &Conn{url: "amqp://svc:s3%40k%2Fz@broker.example:5672/"}
+	for _, text := range []string{
+		"dial amqp://svc:s3%40k%2Fz@broker.example:5672/ failed",
+		"login with s3@k/z refused",
+		"login with s3%40k%2Fz refused",
+	} {
+		got := c.redact(errors.New(text))
+		for _, leak := range []string{"s3@k/z", "s3%40k%2Fz", "svc:"} {
+			if strings.Contains(got, leak) {
+				t.Errorf("redact(%q) = %q leaks %q", text, got, leak)
+			}
+		}
+	}
 }
