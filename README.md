@@ -63,7 +63,7 @@ PRD `API-01`…`API-13` (Phase 1). `API-14` (station-scoped, Phase 2) and `API-1
 - Recovery after a gap always waits for the simulator's next periodic snapshot; the contract has no "request snapshot" command.
 - Losing the reply consumer while a command waits returns 504 even if the simulator acked (the outcome is unknown); check state before retrying.
 - Commands expire after 2 s in the command queue (per-message TTL, transient delivery), so a command sent while the simulator is down is never run late.
-- The compose `api` container runs live mode; replay inside the container needs a fixture mount (`REPLAY_FIXTURE`), which `../platform` does not provide yet.
+- The compose `api` container runs live mode by default; `../platform` mounts `contracts/fixtures` read-only at `/fixtures`, so set `REPLAY_FIXTURE=/fixtures/<file>.ndjson` to replay inside the container.
 
 ## Links
 
