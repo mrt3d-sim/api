@@ -7,7 +7,7 @@ General machine setup (Homebrew, Docker, gh, etc.): [../platform/docs/SETUP-MACB
 ## 1. Prerequisites
 
 1. Clone all repos side by side (recommended `~/code/mrt3d-sim/`; any sibling folder works): `gh repo clone mrt3d-sim/api` next to `platform`, the private companion repo (members only; contracts, fixtures, compose stack, check-secrets) (and `simulator` for the full stack).
-2. Go 1.27 (`go.mod` says `go 1.27`; the Dockerfile pins `golang:1.27.2`): `brew install go`.
+2. Go 1.27.4 (`go.mod` says `go 1.27` with `toolchain go1.27.4`; the Dockerfile pins `golang:1.27.4`): `brew install go`.
 3. golangci-lint v2: `brew install golangci-lint`.
 4. oapi-codegen is pinned (`v2.8.2`) through the `tool` directive in `go.mod`; do not install it separately. Run it as `go tool oapi-codegen` (via `go generate ./...` or `bash scripts/gen-contracts.sh`).
 5. Docker Desktop for PostgreSQL and RabbitMQ (`make up` in `../platform`).
