@@ -66,4 +66,6 @@ jobs:
         run: go test -race ./...
       - name: check-secrets
         working-directory: api
+        env:
+          CHECK_SECRETS_EXTRA: ${{ secrets.CHECK_SECRETS_EXTRA }}
         run: bash ../platform/scripts/check-secrets.sh .
