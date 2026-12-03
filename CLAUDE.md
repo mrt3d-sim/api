@@ -30,13 +30,13 @@ Full stack: `make up` from `../platform`.
 
 ## Contracts
 
-- OpenAPI 3.1 and AsyncAPI live only in `../platform/contracts` (ADR 0010). Never edit contracts here; change them in `platform`.
+- OpenAPI 3.1 and AsyncAPI live only in `../platform/contracts`, in the private companion repo `platform` (members only; ADR 0010). Never edit contracts here; change them in `platform`.
 - Generate server types with oapi-codegen, commit them; CI fails on drift (NFR-15, API-12).
 - Events in: simulator delta each tick + snapshot every 5 s wall-clock (`seq` increasing). Commands out: request-reply with `reply_to` + `correlation_id`.
 - Standalone / mock mode: replay mode streams the shared NDJSON fixture (`../platform/contracts/fixtures/`, PLAT-06) as live state; control endpoints return 409 with a reason key (API-11, NFR-17).
 - Endpoints (illustrative; contract is authoritative): `/api/v1/state`, `/api/v1/stations`, `/api/v1/stations/{id}/facilities`, `/api/v1/stations/{id}/timetable?day_type=`, `/api/v1/alerts?limit=`, control endpoints, WebSocket stream, `/healthz`, `/readyz`.
 
-Platform docs: [PRD](../platform/docs/PRD.md), [ARCHITECTURE](../platform/docs/ARCHITECTURE.md), [ADR 0002](../platform/docs/decisions/0002-server-side-simulation.md), [ADR 0004](../platform/docs/decisions/0004-rabbitmq-command-event-path.md), [ADR 0005](../platform/docs/decisions/0005-snapshot-ownership.md), [ADR 0006](../platform/docs/decisions/0006-sibling-clone-orchestration.md), [ADR 0010](../platform/docs/decisions/0010-contracts-in-platform.md).
+Platform docs (private companion repo `platform`, members only): [PRD](../platform/docs/PRD.md), [ARCHITECTURE](../platform/docs/ARCHITECTURE.md), [ADR 0002](../platform/docs/decisions/0002-server-side-simulation.md), [ADR 0004](../platform/docs/decisions/0004-rabbitmq-command-event-path.md), [ADR 0005](../platform/docs/decisions/0005-snapshot-ownership.md), [ADR 0006](../platform/docs/decisions/0006-sibling-clone-orchestration.md), [ADR 0010](../platform/docs/decisions/0010-contracts-in-platform.md).
 
 ## Rules
 
@@ -47,7 +47,7 @@ Platform docs: [PRD](../platform/docs/PRD.md), [ARCHITECTURE](../platform/docs/A
 - Contract-first; no hand-edited generated code.
 - Conventional Commits (`feat(scope):`, `fix:`, `chore:`, `docs:`), one logical change per commit, no `Co-Authored-By`.
 - Run `bash ../platform/scripts/check-secrets.sh .` before every commit; push `main` after each commit.
-- Private repo, no deploy, no hosting.
+- Public repo; no deploy, no hosting.
 
 ## Requirements
 
@@ -69,4 +69,4 @@ Owned (PRD `API-*`):
 - API-14 station-scoped state/subscriptions (Phase 2)
 - API-15 line-level state and stream (Phase 3)
 
-Applicable NFRs: NFR-04 (mid-run join snapshot within 1 s), NFR-05 (snapshot cadence), NFR-07 (incident propagation <= 2 s), NFR-08 (control reply <= 1 s p95), NFR-12 (data provenance), NFR-13 (no credentials), NFR-14 (private only), NFR-15 (contract-first), NFR-17 (each repo runs standalone: replay mode), NFR-16 (one framework; Go only in simulator and api), NFR-18 (CI: lint, tests, check-secrets).
+Applicable NFRs: NFR-04 (mid-run join snapshot within 1 s), NFR-05 (snapshot cadence), NFR-07 (incident propagation <= 2 s), NFR-08 (control reply <= 1 s p95), NFR-12 (data provenance), NFR-13 (no credentials), NFR-14 (public, no hosting), NFR-15 (contract-first), NFR-17 (each repo runs standalone: replay mode), NFR-16 (one framework; Go only in simulator and api), NFR-18 (CI: lint, tests, check-secrets).
