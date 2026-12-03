@@ -70,3 +70,8 @@ PRD `API-01`…`API-13` (Phase 1). `API-14` (station-scoped, Phase 2) and `API-1
 - Project context and requirements: [PRD](../platform/docs/PRD.md), [ARCHITECTURE](../platform/docs/ARCHITECTURE.md)
 - Contract (single source): `../platform/contracts` (OpenAPI 3.1 + AsyncAPI)
 - Setup: [SETUP.md](SETUP.md); agent guide: [CLAUDE.md](CLAUDE.md)
+
+## Licence
+
+Public repo; no deploy, no hosting. Code: MIT ([LICENSE](LICENSE)). Docs and Markdown: CC BY 4.0
+([LICENSE-docs](LICENSE-docs)). Third-party sources keep their own licence.
