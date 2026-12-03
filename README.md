@@ -13,13 +13,13 @@ The simulator owns live state (ADR 0005). The viewer and dashboard need one orde
 ## Modes
 
 - **Live** (default, `go run ./cmd/api`): consumes `snapshot`/`delta` events from the RabbitMQ topic exchange `mrt3d.events`, keeps the latest snapshot plus deltas in memory, forwards controls to the queue `mrt3d.commands` as request-reply (`reply_to` + `correlation_id`). PostgreSQL holds reference data (migrations + cited seed) and alert/incident history.
-- **Replay** (`go run ./cmd/api --replay <fixture.ndjson>` or `REPLAY_FIXTURE`): no simulator and no RabbitMQ. Streams the shared NDJSON fixture (`../platform/contracts/fixtures/`, PLAT-06) as live state, paced by `emitted_at` gaps divided by `--replay-speed` (default 1; 0 = no pacing). Control endpoints return 409 `replay_mode`. PostgreSQL is used only when `POSTGRES_DSN` is set explicitly; otherwise reference data and history come from the embedded seed in memory.
+- **Replay** (`go run ./cmd/api --replay <fixture.ndjson>` or `REPLAY_FIXTURE`): no simulator and no RabbitMQ. Streams the shared NDJSON fixture (`../platform/contracts/fixtures/` in the private companion repo `platform`, members only; PLAT-06) as live state, paced by `emitted_at` gaps divided by `--replay-speed` (default 1; 0 = no pacing). Control endpoints return 409 `replay_mode`. PostgreSQL is used only when `POSTGRES_DSN` is set explicitly; otherwise reference data and history come from the embedded seed in memory.
   - Replay **stops cleanly at EOF**: the last state stays cached and served, WebSocket clients stay connected (no further deltas), `/readyz` stays ready, the process keeps running.
   - Future work (not implemented): a sequence-safe loop. Restarting the file naively would make `seq` drop (3302 → 0). A loop pass would offset every replayed `seq` by `last_seq + 1` and send the pass's first snapshot as a forwarded rebuild snapshot.
 
 ## Endpoints
 
-The contract in `../platform/contracts/openapi.yaml` (OpenAPI 3.1) and `asyncapi.yaml` is authoritative.
+The contract in `../platform/contracts/openapi.yaml` (OpenAPI 3.1) and `asyncapi.yaml`, in the private companion repo `platform` (members only), is authoritative.
 
 | Method | Path | Notes |
 |---|---|---|
@@ -63,12 +63,12 @@ PRD `API-01`…`API-13` (Phase 1). `API-14` (station-scoped, Phase 2) and `API-1
 - Recovery after a gap always waits for the simulator's next periodic snapshot; the contract has no "request snapshot" command.
 - Losing the reply consumer while a command waits returns 504 even if the simulator acked (the outcome is unknown); check state before retrying.
 - Commands expire after 2 s in the command queue (per-message TTL, transient delivery), so a command sent while the simulator is down is never run late.
-- The compose `api` container runs live mode by default; `../platform` mounts `contracts/fixtures` read-only at `/fixtures`, so set `REPLAY_FIXTURE=/fixtures/<file>.ndjson` to replay inside the container.
+- The compose `api` container runs live mode by default; `../platform` (private companion repo `platform`, members only) mounts `contracts/fixtures` read-only at `/fixtures`, so set `REPLAY_FIXTURE=/fixtures/<file>.ndjson` to replay inside the container.
 
 ## Links
 
-- Project context and requirements: [PRD](../platform/docs/PRD.md), [ARCHITECTURE](../platform/docs/ARCHITECTURE.md)
-- Contract (single source): `../platform/contracts` (OpenAPI 3.1 + AsyncAPI)
+- Project context and requirements (private companion repo `platform`, members only): [PRD](../platform/docs/PRD.md), [ARCHITECTURE](../platform/docs/ARCHITECTURE.md)
+- Contract (single source): `../platform/contracts` in the private companion repo `platform` (members only; OpenAPI 3.1 + AsyncAPI)
 - Setup: [SETUP.md](SETUP.md); agent guide: [CLAUDE.md](CLAUDE.md)
 
 ## Licence
