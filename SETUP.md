@@ -66,7 +66,7 @@ Integration tests need the local stack (`make up` in `../platform`) and these va
 
 ```bash
 API_REQUIRE_PLATFORM=1 API_REQUIRE_INFRA=1 \
-API_TEST_POSTGRES_DSN='postgres://mrt3d@127.0.0.1:55432/mrt3d?sslmode=disable' \
+API_TEST_POSTGRES_DSN='postgres://mrt3d@127.0.0.1:55433/mrt3d?sslmode=disable' \
 API_TEST_AMQP_URL='amqp://localhost:5672/' \
 go test -race -count=1 ./...
 
@@ -80,7 +80,7 @@ go test -run TestReconnectAfterBrokerRestart -count=1 ./internal/amqpio
 If another PostgreSQL already listens on 127.0.0.1:5432 on the host (e.g. a Homebrew install), it shadows the compose `postgres` port for host-side tools. Do not stop it; run a separate trust-auth test database on another port and point `API_TEST_POSTGRES_DSN` at it:
 
 ```bash
-docker run -d --name mrt3d-api-testdb -p 127.0.0.1:55432:5432 \
+docker run -d --name mrt3d-api-testdb -p 127.0.0.1:55433:5432 \
   -e POSTGRES_USER=mrt3d -e POSTGRES_DB=mrt3d -e POSTGRES_HOST_AUTH_METHOD=trust \
   postgres:18.1-alpine
 ```
