@@ -15,10 +15,11 @@ import (
 
 var registry = []string{
 	"ESC-C1", "ESC-C2", "ESC-C3", "ESC-C4",
-	"ESC-P1", "ESC-P2", "ESC-P3", "ESC-P4",
-	"STR-C1", "STR-C2",
-	"STR-P1", "STR-P2", "STR-P3", "STR-P4", "STR-P5",
-	"LFT-1", "GATE-1", "GATE-2", "PSD-1", "PSD-2",
+	"ESC-P1", "ESC-P2",
+	"STR-C1", "STR-C2", "STR-C3", "STR-C4",
+	"STR-P1", "STR-P2", "STR-P3",
+	"LFT-1", "LFT-2", "LFT-3",
+	"GATE-1", "GATE-2", "PSD-1", "PSD-2",
 }
 
 func mustJSON(t *testing.T, v any) []byte {
@@ -99,6 +100,9 @@ func RepositoryContract(t *testing.T, newRepo func(t *testing.T) refdata.Reposit
 			}
 			if f.Source == "assumption" {
 				assumed[f.Id] = true
+			}
+			if f.Id == "LFT-1" && f.Level != contracts.LevelPlatform {
+				t.Errorf("LFT-1 level = %q, want platform", f.Level)
 			}
 		}
 		if strings.Join(ids, ",") != strings.Join(registry, ",") {

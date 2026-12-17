@@ -7,7 +7,7 @@
    "id": "Eskalator 1, concourse",
    "en": "Escalator 1, concourse"
   },
-  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+  "source": "https://bisnis.jakartamrt.co.id/location/details/12"
  },
  {
   "id": "ESC-C2",
@@ -17,7 +17,7 @@
    "id": "Eskalator 2, concourse",
    "en": "Escalator 2, concourse"
   },
-  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+  "source": "https://bisnis.jakartamrt.co.id/location/details/12"
  },
  {
   "id": "ESC-C3",
@@ -27,7 +27,7 @@
    "id": "Eskalator 3, concourse",
    "en": "Escalator 3, concourse"
   },
-  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+  "source": "https://bisnis.jakartamrt.co.id/location/details/12"
  },
  {
   "id": "ESC-C4",
@@ -37,7 +37,7 @@
    "id": "Eskalator 4, concourse",
    "en": "Escalator 4, concourse"
   },
-  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+  "source": "https://bisnis.jakartamrt.co.id/location/details/12"
  },
  {
   "id": "ESC-P1",
@@ -47,7 +47,7 @@
    "id": "Eskalator 1, peron",
    "en": "Escalator 1, platform"
   },
-  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+  "source": "https://bisnis.jakartamrt.co.id/location/details/12"
  },
  {
   "id": "ESC-P2",
@@ -57,27 +57,7 @@
    "id": "Eskalator 2, peron",
    "en": "Escalator 2, platform"
   },
-  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
- },
- {
-  "id": "ESC-P3",
-  "type": "escalator",
-  "level": "platform",
-  "label": {
-   "id": "Eskalator 3, peron",
-   "en": "Escalator 3, platform"
-  },
-  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
- },
- {
-  "id": "ESC-P4",
-  "type": "escalator",
-  "level": "platform",
-  "label": {
-   "id": "Eskalator 4, peron",
-   "en": "Escalator 4, platform"
-  },
-  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+  "source": "https://bisnis.jakartamrt.co.id/location/details/12"
  },
  {
   "id": "STR-C1",
@@ -87,7 +67,7 @@
    "id": "Tangga 1, concourse",
    "en": "Stairs 1, concourse"
   },
-  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+  "source": "https://bisnis.jakartamrt.co.id/location/details/12"
  },
  {
   "id": "STR-C2",
@@ -97,7 +77,27 @@
    "id": "Tangga 2, concourse",
    "en": "Stairs 2, concourse"
   },
-  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+  "source": "https://bisnis.jakartamrt.co.id/location/details/12"
+ },
+ {
+  "id": "STR-C3",
+  "type": "stair",
+  "level": "concourse",
+  "label": {
+   "id": "Tangga 3, concourse",
+   "en": "Stairs 3, concourse"
+  },
+  "source": "https://bisnis.jakartamrt.co.id/location/details/12"
+ },
+ {
+  "id": "STR-C4",
+  "type": "stair",
+  "level": "concourse",
+  "label": {
+   "id": "Tangga 4, concourse",
+   "en": "Stairs 4, concourse"
+  },
+  "source": "https://bisnis.jakartamrt.co.id/location/details/12"
  },
  {
   "id": "STR-P1",
@@ -107,7 +107,7 @@
    "id": "Tangga 1, peron",
    "en": "Stairs 1, platform"
   },
-  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+  "source": "https://bisnis.jakartamrt.co.id/location/details/12"
  },
  {
   "id": "STR-P2",
@@ -117,7 +117,7 @@
    "id": "Tangga 2, peron",
    "en": "Stairs 2, platform"
   },
-  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+  "source": "https://bisnis.jakartamrt.co.id/location/details/12"
  },
  {
   "id": "STR-P3",
@@ -127,37 +127,37 @@
    "id": "Tangga 3, peron",
    "en": "Stairs 3, platform"
   },
-  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
- },
- {
-  "id": "STR-P4",
-  "type": "stair",
-  "level": "platform",
-  "label": {
-   "id": "Tangga 4, peron",
-   "en": "Stairs 4, platform"
-  },
-  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
- },
- {
-  "id": "STR-P5",
-  "type": "stair",
-  "level": "platform",
-  "label": {
-   "id": "Tangga 5, peron",
-   "en": "Stairs 5, platform"
-  },
-  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+  "source": "https://bisnis.jakartamrt.co.id/location/details/12"
  },
  {
   "id": "LFT-1",
   "type": "lift",
+  "level": "platform",
+  "label": {
+   "id": "Lift 1, peron",
+   "en": "Lift 1, platform"
+  },
+  "source": "https://bisnis.jakartamrt.co.id/location/details/12"
+ },
+ {
+  "id": "LFT-2",
+  "type": "lift",
   "level": "concourse",
   "label": {
-   "id": "Lift 1, concourse",
-   "en": "Lift 1, concourse"
+   "id": "Lift 2, concourse",
+   "en": "Lift 2, concourse"
   },
-  "source": "https://www.jakartamrt.co.id/layanan-pelanggan/stasiun/bundaran-hi-bank-jakarta"
+  "source": "https://bisnis.jakartamrt.co.id/location/details/12"
+ },
+ {
+  "id": "LFT-3",
+  "type": "lift",
+  "level": "concourse",
+  "label": {
+   "id": "Lift 3, concourse",
+   "en": "Lift 3, concourse"
+  },
+  "source": "https://bisnis.jakartamrt.co.id/location/details/12"
  },
  {
   "id": "GATE-1",
@@ -167,7 +167,7 @@
    "id": "Gerbang tiket 1, concourse",
    "en": "Gate array 1, concourse"
   },
-  "source": "assumption — 2 gate arrays from photos; owner site check pending"
+  "source": "assumption — south gate array; 2 gate arrays from photos; owner site check pending"
  },
  {
   "id": "GATE-2",
@@ -177,7 +177,7 @@
    "id": "Gerbang tiket 2, concourse",
    "en": "Gate array 2, concourse"
   },
-  "source": "assumption — 2 gate arrays from photos; owner site check pending"
+  "source": "assumption — north gate array; 2 gate arrays from photos; owner site check pending"
  },
  {
   "id": "PSD-1",
