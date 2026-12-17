@@ -4,7 +4,7 @@ Concept/demo — not an official MRT Jakarta product; data simulated.
 
 | File | Copied from | Sibling commit |
 |---|---|---|
-| `facilities.json` | `../simulator/internal/seed/facilities.json` | simulator `c5a92ac` |
+| `facilities.json` | `../simulator/internal/seed/facilities.json` | simulator `d49cacf` |
 | `timetable.csv` | `../platform/docs/research/data/bundaran-hi-timetable.csv` | platform `5ebb218` |
 | `stations.json` | written here | - |
 

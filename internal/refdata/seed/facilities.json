@@ -165,9 +165,9 @@
   "level": "concourse",
   "label": {
    "id": "Gerbang tiket 1, concourse",
-   "en": "Gate array 1, concourse"
+   "en": "Ticket gates 1, concourse"
   },
-  "source": "assumption — south gate array; 2 gate arrays from photos; owner site check pending"
+  "source": "assumption — south ticket gate line; 2 ticket gate lines from photos; owner site check pending"
  },
  {
   "id": "GATE-2",
@@ -175,9 +175,9 @@
   "level": "concourse",
   "label": {
    "id": "Gerbang tiket 2, concourse",
-   "en": "Gate array 2, concourse"
+   "en": "Ticket gates 2, concourse"
   },
-  "source": "assumption — north gate array; 2 gate arrays from photos; owner site check pending"
+  "source": "assumption — north ticket gate line; 2 ticket gate lines from photos; owner site check pending"
  },
  {
   "id": "PSD-1",
