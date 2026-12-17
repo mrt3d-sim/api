@@ -6,9 +6,11 @@ import (
 	"encoding/hex"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mrt3d-sim/api/internal/contracts"
 	"github.com/mrt3d-sim/api/internal/refdata"
 	"github.com/mrt3d-sim/api/internal/refdata/refdatatest"
 )
@@ -128,5 +130,77 @@ func TestSeedIdempotent(t *testing.T) {
 		if got := count(t, pool, "SELECT count(*) FROM "+tbl); got != want {
 			t.Errorf("%s = %d, want %d", tbl, got, want)
 		}
+	}
+}
+
+// upgradedPool holds the registry from before contract 0.2.0, with history on a removed facility if
+// withHistory is set, and is then seeded with the current one.
+func upgradedPool(t *testing.T, withHistory bool) *pgxpool.Pool {
+	t.Helper()
+	ctx := context.Background()
+	old, err := refdata.LoadSeed()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := map[string]string{"STR-C3": "ESC-P3", "STR-C4": "ESC-P4", "LFT-2": "STR-P4", "LFT-3": "STR-P5"}
+	for i := range old.Facilities["BHI"] {
+		f := &old.Facilities["BHI"][i]
+		if id, ok := before[f.Id]; ok {
+			f.Id = id
+		}
+		if f.Id == "LFT-1" {
+			f.Level = contracts.LevelConcourse
+		}
+	}
+	old.Timetable = append(old.Timetable, refdata.SeedDeparture{
+		StationID: "BHI", DayType: contracts.Weekday, Direction: "lebak_bulus", Time: "03:00:00", Source: "assumption",
+	})
+	pool := newPool(t)
+	if err := Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if err := SeedReference(ctx, pool, old); err != nil {
+		t.Fatal(err)
+	}
+	if withHistory {
+		repo, id := NewRepo(pool), "ESC-P3"
+		if err := repo.RecordAlertEvents(ctx, []refdata.AlertEventRecord{{Kind: "raised", RecordedAt: time.Now(), Alert: contracts.Alert{
+			Id: "A", Key: contracts.AlertFacilityOutOfService, Params: map[string]string{"facility_id": id}, RaisedAt: "08:00:00",
+			Severity: contracts.Warning, Subject: contracts.AlertSubject{Kind: contracts.AlertSubjectKindFacility, Id: id},
+		}}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.RecordIncidentEvents(ctx, []refdata.IncidentEventRecord{{Kind: "raised", RecordedAt: time.Now(), Incident: contracts.Incident{
+			Id: "I", Type: contracts.IncidentTypeFacilityOutOfService, StartedAt: "08:00:00", FacilityId: &id,
+		}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed, err := refdata.LoadSeed()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SeedReference(ctx, pool, seed); err != nil {
+		t.Fatal(err)
+	}
+	return pool
+}
+
+// Old rows are removed and changed rows updated when the seed of an existing database changes.
+func TestRepoContractAfterReseed(t *testing.T) {
+	testDSN(t)
+	refdatatest.RepositoryContract(t, func(t *testing.T) refdata.Repository {
+		return NewRepo(upgradedPool(t, false))
+	})
+}
+
+func TestReseedKeepsHistory(t *testing.T) {
+	pool := upgradedPool(t, true)
+	h, err := NewRepo(pool).AlertHistory(context.Background(), 10)
+	if err != nil || len(h) != 1 || h[0].Alert.Subject.Id != "ESC-P3" {
+		t.Fatalf("history = %+v err=%v", h, err)
+	}
+	if n := count(t, pool, "SELECT count(*) FROM incident_events WHERE payload->>'facility_id' = 'ESC-P3'"); n != 1 {
+		t.Fatalf("incident events on ESC-P3 = %d, want 1", n)
 	}
 }

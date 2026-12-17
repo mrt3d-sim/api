@@ -58,7 +58,7 @@ func migrate(ctx context.Context, sdb *sql.DB) error {
 	return err
 }
 
-// SeedReference upserts the cited reference seed in one transaction.
+// SeedReference replaces the reference tables with the cited seed in one transaction; history tables are not touched.
 func SeedReference(ctx context.Context, pool *pgxpool.Pool, seed refdata.Seed) (err error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -67,6 +67,10 @@ func SeedReference(ctx context.Context, pool *pgxpool.Pool, seed refdata.Seed) (
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	b := &pgx.Batch{}
+	// The inserts stay upserts: a second instance seeding at the same time does not see the first one's new rows here.
+	b.Queue(`DELETE FROM timetable_departures`)
+	b.Queue(`DELETE FROM facilities`)
+	b.Queue(`DELETE FROM stations`)
 	for _, s := range seed.Stations {
 		b.Queue(`INSERT INTO stations (id, name, source) VALUES ($1,$2,$3)
 			ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, source = EXCLUDED.source`,
