@@ -41,7 +41,7 @@ Platform docs (private companion repo `platform`, members only): [PRD](../platfo
 ## Rules
 
 - No credentials in any file, prompt, commit or log. `.env` is untracked; `.env.example` has names only.
-- No internal MRT hosts or databases. Reference data only from public `https://www.jakartamrt.co.id`, each seed record with a source URL or `assumption`.
+- No internal MRT hosts or databases. Reference data only from public `https://www.jakartamrt.co.id` and the public business site `https://bisnis.jakartamrt.co.id`, each seed record with a source URL or `assumption`.
 - Any UI/doc surface shows: "Concept/demo — not an official MRT Jakarta product; data simulated."
 - One framework (Gin). Go never goes into any frontend repo.
 - Contract-first; no hand-edited generated code.
