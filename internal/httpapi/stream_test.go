@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -411,4 +412,72 @@ func TestStreamClosedOnGap(t *testing.T) {
 		t.Fatalf("outcome %v, want gap", out)
 	}
 	_ = wantClosed(t, conn)
+}
+
+func rawClock(t *testing.T, raw []byte) map[string]any {
+	t.Helper()
+	var msg struct {
+		Clock map[string]any `json:"clock"`
+	}
+	if err := json.Unmarshal(raw, &msg); err != nil {
+		t.Fatal(err)
+	}
+	return msg.Clock
+}
+
+// TestClockModePassesThrough (decision 111): clock.mode reaches REST state, stream snapshots and
+// stream deltas as the producer sent it, and stays absent when the producer omits it.
+func TestClockModePassesThrough(t *testing.T) {
+	evs := miniEvents(t)
+	for _, mode := range []string{"", "realtime", "simulated", "recording"} {
+		t.Run("mode="+mode, func(t *testing.T) {
+			withMode := func(ev events.Event, seq int64) events.Event {
+				var msg map[string]any
+				if err := json.Unmarshal(ev.Raw, &msg); err != nil {
+					t.Fatal(err)
+				}
+				clock := map[string]any{"day_type": "weekday", "multiplier": 1, "paused": false, "seed": 42}
+				if mode != "" {
+					clock["mode"] = mode
+				}
+				msg["clock"], msg["seq"] = clock, seq
+				raw, err := json.Marshal(msg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				out, err := events.Decode(raw)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return out
+			}
+			check := func(where string, raw []byte) {
+				t.Helper()
+				clock := rawClock(t, raw)
+				if clock == nil {
+					t.Fatalf("%s: no clock", where)
+				}
+				got, present := clock["mode"]
+				if present != (mode != "") || present && got != mode {
+					t.Fatalf("%s: mode %v (present %v), want %q", where, got, present, mode)
+				}
+			}
+
+			store := state.NewStore()
+			store.Apply(withMode(evs[0], 0))
+			e := env{store: store}
+			h := newRouter(t, e)
+			conn := mustDial(t, streamServer(t, e))
+			check("stream snapshot", mustRead(t, conn, events.KindSnapshot, 0).Raw)
+
+			if out := store.Apply(withMode(evs[2], 1)); out != state.Applied {
+				t.Fatalf("outcome %v, want applied", out)
+			}
+			check("stream delta", mustRead(t, conn, events.KindDelta, 1).Raw)
+
+			code, body := do(t, h, http.MethodGet, "/api/v1/state", "")
+			okBody(t, code, body, http.StatusOK, "Snapshot", nil)
+			check("rest state", body)
+		})
+	}
 }
