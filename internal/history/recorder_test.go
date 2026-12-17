@@ -1,10 +1,14 @@
 package history_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
+	"os"
+	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -173,32 +177,57 @@ func TestObserveNeverBlocks(t *testing.T) {
 	}
 }
 
+// fixtureHistory reads the expected history, newest first, straight from the fixture lines.
+func fixtureHistory(t *testing.T, path string) []contracts.AlertEvent {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []contracts.AlertEvent
+	raised, cleared := map[string]bool{}, map[string]bool{}
+	for line := range bytes.Lines(b) {
+		var msg struct{ Alerts []contracts.Alert }
+		if err := json.Unmarshal(line, &msg); err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range msg.Alerts {
+			if !raised[a.Id] {
+				raised[a.Id] = true
+				open := a
+				open.ClearedAt = nil
+				want = append(want, contracts.AlertEvent{Kind: "raised", Alert: open, RecordedAt: stubNow.UTC()})
+			}
+			if a.ClearedAt != nil && !cleared[a.Id] {
+				cleared[a.Id] = true
+				want = append(want, contracts.AlertEvent{Kind: "cleared", Alert: a, RecordedAt: stubNow.UTC()})
+			}
+		}
+	}
+	slices.Reverse(want)
+	return want
+}
+
 func TestHistoryPLAT06(t *testing.T) {
+	path := contracttest.ContractsDir(t) + "/fixtures/bhi-weekday-am-peak.ndjson"
 	repo := newRepo(t)
-	replayInto(t, contracttest.ContractsDir(t)+"/fixtures/bhi-weekday-am-peak.ndjson", repo)
+	replayInto(t, path, repo)
 	got, err := repo.AlertHistory(context.Background(), 200)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 8 {
-		t.Fatalf("len = %d: %+v", len(got), got)
+	if want := fixtureHistory(t, path); !reflect.DeepEqual(got, want) {
+		t.Fatalf("history = %+v\nwant %+v", got, want)
 	}
-	kinds := map[string]map[contracts.AlertEventKind]bool{}
+	// The scripted ESC-P2 incident keeps the comparison above from passing on an empty fixture.
+	incident := map[contracts.AlertEventKind]int{}
 	for _, e := range got {
-		if kinds[e.Alert.Id] == nil {
-			kinds[e.Alert.Id] = map[contracts.AlertEventKind]bool{}
-		}
-		kinds[e.Alert.Id][e.Kind] = true
-		if e.Alert.Id == "alr-0004" {
-			if e.Alert.Subject.Id != "ESC-P2" || e.Alert.IncidentId == nil || *e.Alert.IncidentId != "inc-0001" {
-				t.Fatalf("alr-0004 = %+v", e.Alert)
-			}
+		if e.Alert.Subject.Id == "ESC-P2" && e.Alert.IncidentId != nil {
+			incident[e.Kind]++
 		}
 	}
-	for _, id := range []string{"alr-0004", "alr-0005", "alr-0006", "alr-0007"} {
-		if !kinds[id]["raised"] || !kinds[id]["cleared"] {
-			t.Fatalf("%s kinds = %v", id, kinds[id])
-		}
+	if incident["raised"] != 1 || incident["cleared"] != 1 {
+		t.Fatalf("ESC-P2 incident alert events = %v, want one raised and one cleared", incident)
 	}
 	body, err := json.Marshal(map[string]any{"events": got})
 	if err != nil {
