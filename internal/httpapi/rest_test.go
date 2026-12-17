@@ -635,6 +635,24 @@ func TestControlMapping(t *testing.T) {
 	}
 }
 
+func TestTrainDelayPastServiceEndReject(t *testing.T) {
+	ctrl := &fakeController{result: func(contracts.Command) fakeResult {
+		return fakeResult{err: &control.RejectError{Reject: contracts.CommandReject{
+			Status: contracts.Reject, Command: contracts.CommandNameInjectIncident, Reason: contracts.ReasonKeyDelayPastServiceEnd,
+		}}}
+	}}
+	h := newRouter(t, env{store: storeWith(t, 3), ctrl: ctrl})
+	code, body := do(t, h, "POST", "/api/v1/control/incidents", `{"type":"train_delay","delay_minutes":60}`)
+	eb := errBody(t, code, body, http.StatusUnprocessableEntity, "delay_past_service_end")
+	calls := ctrl.calls()
+	if len(calls) != 1 {
+		t.Fatalf("controller called %d times", len(calls))
+	}
+	if cid := correlationID(t, calls[0]); eb.CorrelationId == nil || *eb.CorrelationId != cid {
+		t.Fatalf("correlation_id %v, want %s", eb.CorrelationId, cid)
+	}
+}
+
 func TestControlAckWithoutSeqSkipsRebuild(t *testing.T) {
 	store := storeWith(t, 3)
 	ctrl := &fakeController{result: func(cmd contracts.Command) fakeResult {

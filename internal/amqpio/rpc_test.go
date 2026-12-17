@@ -224,6 +224,29 @@ func TestRPCReject(t *testing.T) {
 	}
 }
 
+func TestRPCRejectDelayPastServiceEnd(t *testing.T) {
+	url := testURL(t)
+	queue := uniqueQueue(t)
+	fakeSimulator(t, url, queue, func(contracts.Command) (*contracts.CommandAck, *contracts.CommandReject, time.Duration) {
+		return nil, &contracts.CommandReject{Reason: contracts.ReasonKeyDelayPastServiceEnd}, 0
+	})
+	r := startRPC(t, url, queue, nil)
+
+	var spec contracts.IncidentSpec
+	if err := spec.FromTrainDelaySpec(contracts.TrainDelaySpec{Type: contracts.TrainDelaySpecTypeTrainDelay, DelayMinutes: 60}); err != nil {
+		t.Fatal(err)
+	}
+	var cmd contracts.Command
+	if err := cmd.FromInjectIncidentCommand(contracts.InjectIncidentCommand{Command: contracts.InjectIncidentCommandCommandInjectIncident, CorrelationId: uuid.New(), Incident: spec}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := r.Send(context.Background(), cmd)
+	var rej *control.RejectError
+	if !errors.As(err, &rej) || rej.Reject.Reason != "delay_past_service_end" {
+		t.Fatalf("want reject delay_past_service_end, got %v", err)
+	}
+}
+
 func TestRPCTimeout(t *testing.T) {
 	url := testURL(t)
 	queue := uniqueQueue(t)
