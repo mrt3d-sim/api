@@ -138,6 +138,14 @@ func (s *server) ResumeSimulation(c *gin.Context) {
 	})
 }
 
+func (s *server) ReturnToRealtime(c *gin.Context) {
+	s.send(c, contracts.CommandNameReturnToRealtime, nil, func(cmd *contracts.Command, id uuid.UUID) error {
+		return cmd.FromReturnToRealtimeCommand(contracts.ReturnToRealtimeCommand{
+			Command: contracts.ReturnToRealtimeCommandCommandReturnToRealtime, CorrelationId: id,
+		})
+	})
+}
+
 func (s *server) JumpTime(c *gin.Context) {
 	var req contracts.JumpRequest
 	if !decodeBody(c, &req) {
@@ -227,9 +235,10 @@ const statusClientClosed = 499
 
 // rebuildCommands produce a rebuild delta whose snapshot is always forwarded (decision 3a).
 var rebuildCommands = map[contracts.CommandName]bool{
-	contracts.CommandNameJump:       true,
-	contracts.CommandNameReset:      true,
-	contracts.CommandNameSetDayType: true,
+	contracts.CommandNameJump:             true,
+	contracts.CommandNameReset:            true,
+	contracts.CommandNameReturnToRealtime: true,
+	contracts.CommandNameSetDayType:       true,
 }
 
 // send builds the command with a new correlation id, forwards it and maps the reply.

@@ -30,7 +30,7 @@ The contract in `../platform/contracts/openapi.yaml` (OpenAPI 3.1) and `asyncapi
 | GET | `/api/v1/stations/{station_id}/facilities` | 20 facilities for BHI |
 | GET | `/api/v1/stations/{station_id}/timetable?day_type=` | 142 `weekday` / 109 `weekend_holiday` rows for BHI |
 | GET | `/api/v1/alerts?limit=` | alert history, most recent first |
-| POST | `/api/v1/control/speed`, `pause`, `resume`, `jump`, `day-type`, `reset` | 200 `ControlResult` on ack |
+| POST | `/api/v1/control/speed`, `pause`, `resume`, `realtime`, `jump`, `day-type`, `reset` | 200 `ControlResult` on ack |
 | POST | `/api/v1/control/incidents` | 201 with `incident_id` on ack |
 | DELETE | `/api/v1/control/incidents/{incident_id}` | clear incident |
 | GET | `/api/v1/stream` | WebSocket: snapshot first, then ordered deltas |

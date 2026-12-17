@@ -99,6 +99,11 @@ func commandCases() []commandCase {
 			err := c.FromResumeCommand(contracts.ResumeCommand{Command: contracts.ResumeCommandCommandResume, CorrelationId: id})
 			return c, err
 		}, contracts.ReasonKeyInternalError},
+		{contracts.CommandNameReturnToRealtime, func(id uuid.UUID) (contracts.Command, error) {
+			var c contracts.Command
+			err := c.FromReturnToRealtimeCommand(contracts.ReturnToRealtimeCommand{Command: contracts.ReturnToRealtimeCommandCommandReturnToRealtime, CorrelationId: id})
+			return c, err
+		}, contracts.ReasonKeyInternalError},
 		{contracts.CommandNameJump, func(id uuid.UUID) (contracts.Command, error) {
 			var c contracts.Command
 			err := c.FromJumpCommand(contracts.JumpCommand{Command: contracts.JumpCommandCommandJump, CorrelationId: id, Time: "07:25:00"})
@@ -346,6 +351,7 @@ func TestControlEndToEnd(t *testing.T) {
 		{"speed", "POST", "/api/v1/control/speed", `{"multiplier":10}`, contracts.CommandNameSetSpeed, false},
 		{"pause", "POST", "/api/v1/control/pause", ``, contracts.CommandNamePause, false},
 		{"resume", "POST", "/api/v1/control/resume", ``, contracts.CommandNameResume, false},
+		{"realtime", "POST", "/api/v1/control/realtime", ``, contracts.CommandNameReturnToRealtime, false},
 		{"jump", "POST", "/api/v1/control/jump", `{"time":"07:25:00"}`, contracts.CommandNameJump, false},
 		{"day-type", "POST", "/api/v1/control/day-type", `{"day_type":"weekend_holiday"}`, contracts.CommandNameSetDayType, false},
 		{"inject", "POST", "/api/v1/control/incidents", `{"type":"facility_out_of_service","facility_id":"ESC-P9"}`, contracts.CommandNameInjectIncident, true},

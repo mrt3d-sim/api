@@ -450,6 +450,7 @@ func endpoints() []endpoint {
 			}},
 		{"pause", "POST", "/api/v1/control/pause", ``, contracts.CommandNamePause, false, false, nil},
 		{"resume", "POST", "/api/v1/control/resume", ``, contracts.CommandNameResume, false, false, nil},
+		{"realtime", "POST", "/api/v1/control/realtime", ``, contracts.CommandNameReturnToRealtime, false, true, nil},
 		{"jump", "POST", "/api/v1/control/jump", `{"time":"07:25:00"}`, contracts.CommandNameJump, false, true,
 			func(t *testing.T, c contracts.Command) {
 				v, err := c.AsJumpCommand()
