@@ -21,3 +21,6 @@ coverage.*
 
 # Superpowers scratch (SDD ledgers, briefs)
 .superpowers/
+
+# Plans live in the private notes repo
+docs/superpowers/plans/
