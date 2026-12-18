@@ -1,25 +1,53 @@
 # api
 
-Go + Gin service for the MRT Jakarta 3D station simulation. It caches the latest simulator snapshot, fans live state out over WebSocket, serves REST reference data and alert history from PostgreSQL, and forwards demo controls to the simulator over RabbitMQ request-reply.
+Go + Gin backend of MRT3D Sim: it turns the simulator's event stream into a REST API and an ordered WebSocket stream.
 
-> Concept/demo — not an official MRT Jakarta product; data simulated.
+> **Concept/demo — not an official MRT Jakarta product; data simulated.**
+> Konsep/demo — bukan produk resmi MRT Jakarta; data disimulasikan.
 
-Status: Phase 1, milestone M1.3 (Bundaran HI Bank Jakarta). API-01…API-13 implemented; acceptance in [docs/acceptance/2026-11-20-m1.3.md](docs/acceptance/2026-11-20-m1.3.md).
+![MRT3D Sim — simulated Bundaran HI station, 3D view](https://raw.githubusercontent.com/mrt3d-sim/viewer/main/docs/media/demo-light.gif)
 
-## Why
+Simulation recording
 
-The simulator owns live state (ADR 0005). The viewer and dashboard need one ordered stream and a join-at-any-time snapshot, so both views always agree. This service is that bridge; it never owns live state.
+## What it is
+
+MRT3D Sim is a concept demo of a 3D digital twin of an MRT Jakarta station (Bundaran HI Bank Jakarta).
+This repo is the server between the simulator and the screens. It keeps the latest simulated station
+state in memory and streams it over WebSocket (a full snapshot first, then ordered changes), so the 3D
+viewer and the 2D dashboard always agree. It also serves reference data (stations, facilities,
+timetable) and alert history, and forwards demo controls (speed, pause, jump, incidents) to the
+simulator. It never owns live state; the simulator does. See the
+[MRT3D Sim organisation](https://github.com/mrt3d-sim) for the other repos.
+
+## Run it
+
+Standalone, needs only Go (see `go.mod` for the version); no simulator, RabbitMQ or PostgreSQL. Replay
+mode plays the small fixture committed in this repo and serves reference data from the embedded seed:
+
+```bash
+git clone https://github.com/mrt3d-sim/api.git && cd api
+go run ./cmd/api --replay testdata/mini.ndjson          # listens on :8080 (--port to change)
+curl localhost:8080/api/v1/state                        # in a second terminal
+go run ./cmd/wsprobe --url ws://localhost:8080/api/v1/stream --n 3
+```
+
+Any NDJSON recording from the [simulator](https://github.com/mrt3d-sim/simulator) (`--record`) replays
+the same way. Full stack (simulator, RabbitMQ, PostgreSQL, api, viewer, dashboard): `make up` in the
+private companion repo `platform` (members only).
+
+Status: Phase 1 (Bundaran HI Bank Jakarta); acceptance notes in
+[docs/acceptance/2026-11-20-m1.3.md](docs/acceptance/2026-11-20-m1.3.md).
 
 ## Modes
 
 - **Live** (default, `go run ./cmd/api`): consumes `snapshot`/`delta` events from the RabbitMQ topic exchange `mrt3d.events`, keeps the latest snapshot plus deltas in memory, forwards controls to the queue `mrt3d.commands` as request-reply (`reply_to` + `correlation_id`). PostgreSQL holds reference data (migrations + cited seed) and alert/incident history.
-- **Replay** (`go run ./cmd/api --replay <fixture.ndjson>` or `REPLAY_FIXTURE`): no simulator and no RabbitMQ. Streams the shared NDJSON fixture (`../platform/contracts/fixtures/` in the private companion repo `platform`, members only; PLAT-06) as live state, paced by `emitted_at` gaps divided by `--replay-speed` (default 1; 0 = no pacing). Control endpoints return 409 `replay_mode`. PostgreSQL is used only when `POSTGRES_DSN` is set explicitly; otherwise reference data and history come from the embedded seed in memory.
+- **Replay** (`go run ./cmd/api --replay <fixture.ndjson>` or `REPLAY_FIXTURE`): no simulator and no RabbitMQ. Streams an NDJSON recording (`testdata/mini.ndjson` here; the full shared fixtures live in the private companion repo `platform`) as live state, paced by `emitted_at` gaps divided by `--replay-speed` (default 1; 0 = no pacing). Control endpoints return 409 `replay_mode`. PostgreSQL is used only when `POSTGRES_DSN` is set explicitly; otherwise reference data and history come from the embedded seed in memory.
   - Replay **stops cleanly at EOF**: the last state stays cached and served, WebSocket clients stay connected (no further deltas), `/readyz` stays ready, the process keeps running.
   - Future work (not implemented): a sequence-safe loop. Restarting the file naively would make `seq` drop (3302 → 0). A loop pass would offset every replayed `seq` by `last_seq + 1` and send the pass's first snapshot as a forwarded rebuild snapshot.
 
 ## Endpoints
 
-The contract in `../platform/contracts/openapi.yaml` (OpenAPI 3.1) and `asyncapi.yaml`, in the private companion repo `platform` (members only), is authoritative.
+The OpenAPI 3.1 and AsyncAPI contracts live in the private companion repo `platform` (members only) and are authoritative; the server types generated from them are committed here.
 
 | Method | Path | Notes |
 |---|---|---|
@@ -41,11 +69,7 @@ CORS (and the WebSocket handshake `Origin`) allow only `CORS_ALLOWED_ORIGINS` (d
 
 `go run ./cmd/wsprobe --url ws://localhost:8080/api/v1/stream --n 10` is the pinned WebSocket client: it prints type and `seq` of the first N messages and fails if message 1 is not a snapshot or a delta `seq` does not increase.
 
-## Owned requirements
-
-PRD `API-01`…`API-13` (Phase 1). `API-14` (station-scoped, Phase 2) and `API-15` (line-level, Phase 3) are not started. Applicable NFRs: NFR-04, NFR-05, NFR-07, NFR-08, NFR-12…NFR-18.
-
-## Design decisions (owner-approved 2026-11-20)
+## Design decisions
 
 1. **Simulator restart detection:** a snapshot with `seq` lower than the cached `seq` means the simulator restarted → replace the cache and close all WebSocket clients (they reconnect and get the new snapshot).
 2. **Gap in delta seq** (missed messages, e.g. after a broker reconnect): drop the cache, close WebSocket clients, wait for the next periodic snapshot (normally ≤ 5 s). Meanwhile `/readyz` 503 (`snapshot: fail`), `GET /api/v1/state` and clear-incident 503 `state_unavailable`, new WebSocket connections are held until a snapshot exists. No snapshot within 5 s → warning `no snapshot within 5s after seq gap`, keep waiting. A held connection without a snapshot after 10 s is closed with 1013 `state_unavailable`. The same applies at startup.
@@ -63,15 +87,14 @@ PRD `API-01`…`API-13` (Phase 1). `API-14` (station-scoped, Phase 2) and `API-1
 - Recovery after a gap always waits for the simulator's next periodic snapshot; the contract has no "request snapshot" command.
 - Losing the reply consumer while a command waits returns 504 even if the simulator acked (the outcome is unknown); check state before retrying.
 - Commands expire after 2 s in the command queue (per-message TTL, transient delivery), so a command sent while the simulator is down is never run late.
-- The compose `api` container runs live mode by default; `../platform` (private companion repo `platform`, members only) mounts `contracts/fixtures` read-only at `/fixtures`, so set `REPLAY_FIXTURE=/fixtures/<file>.ndjson` to replay inside the container.
+- The compose `api` container runs live mode by default: the full stack mounts the shared fixtures read-only at `/fixtures`, so set `REPLAY_FIXTURE=/fixtures/<file>.ndjson` to replay inside the container.
 
 ## Links
 
-- Project context and requirements (private companion repo `platform`, members only): [PRD](../platform/docs/PRD.md), [ARCHITECTURE](../platform/docs/ARCHITECTURE.md)
-- Contract (single source): `../platform/contracts` in the private companion repo `platform` (members only; OpenAPI 3.1 + AsyncAPI)
-- Setup: [SETUP.md](SETUP.md); agent guide: [CLAUDE.md](CLAUDE.md)
+- Setup and integration test env vars: [SETUP.md](SETUP.md); agent guide: [CLAUDE.md](CLAUDE.md)
+- Contracts and project docs: private companion repo `platform` (members only)
 
 ## Licence
 
-Public repo; no deploy, no hosting. Code: MIT ([LICENSE](LICENSE)). Docs and Markdown: CC BY 4.0
-([LICENSE-docs](LICENSE-docs)). Third-party sources keep their own licence.
+Code: MIT ([LICENSE](LICENSE)). Docs: CC BY 4.0 ([LICENSE-docs](LICENSE-docs)). Third-party Go
+modules keep their own licences (see `go.mod`). Public repo; no deploy, no hosting.

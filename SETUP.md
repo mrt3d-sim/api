@@ -2,7 +2,7 @@
 
 > Concept/demo — not an official MRT Jakarta product; data simulated.
 
-General machine setup (Homebrew, Docker, gh, etc.): [../platform/docs/SETUP-MACBOOK.md](../platform/docs/SETUP-MACBOOK.md) in the private companion repo `platform` (members only).
+General machine setup (Homebrew, Docker, gh, etc.): `docs/SETUP-MACBOOK.md` in the private companion repo `platform` (members only).
 
 ## 1. Prerequisites
 
