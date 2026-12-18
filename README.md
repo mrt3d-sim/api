@@ -11,7 +11,7 @@ Simulation recording
 
 ## What it is
 
-MRT3D Sim is a concept demo of a 3D digital twin of an MRT Jakarta station (Bundaran HI Bank Jakarta).
+MRT3D Sim is a concept demo of a 3D digital twin of an MRT Jakarta station (Bundaran HI).
 This repo is the server between the simulator and the screens. It keeps the latest simulated station
 state in memory and streams it over WebSocket (a full snapshot first, then ordered changes), so the 3D
 viewer and the 2D dashboard always agree. It also serves reference data (stations, facilities,
@@ -35,7 +35,7 @@ Any NDJSON recording from the [simulator](https://github.com/mrt3d-sim/simulator
 the same way. Full stack (simulator, RabbitMQ, PostgreSQL, api, viewer, dashboard): `make up` in the
 private companion repo `platform` (members only).
 
-Status: Phase 1 (Bundaran HI Bank Jakarta); acceptance notes in
+Status: Phase 1 (Bundaran HI); acceptance notes in
 [docs/acceptance/2026-11-20-m1.3.md](docs/acceptance/2026-11-20-m1.3.md).
 
 ## Modes
