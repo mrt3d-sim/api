@@ -1,6 +1,6 @@
 # Seed sources
 
-Concept/demo — not an official MRT Jakarta product; data simulated.
+Concept/demo — not an official MRT Jakarta product. All operational data is simulated.
 
 | File | Copied from | Sibling commit |
 |---|---|---|

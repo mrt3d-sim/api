@@ -1,5 +1,5 @@
 // Command api serves the MRT Jakarta Bundaran HI simulation state over REST and WebSocket.
-// Concept/demo — not an official MRT Jakarta product; data simulated.
+// Concept/demo — not an official MRT Jakarta product. All operational data is simulated.
 package main
 
 import (

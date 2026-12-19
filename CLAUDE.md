@@ -1,6 +1,6 @@
 # api
 
-> Concept/demo — not an official MRT Jakarta product; data simulated.
+> Concept/demo — not an official MRT Jakarta product. All operational data is simulated.
 
 ## Purpose
 

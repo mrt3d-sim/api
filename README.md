@@ -2,8 +2,7 @@
 
 Go + Gin backend of MRT3D Sim: it turns the simulator's event stream into a REST API and an ordered WebSocket stream.
 
-> **Concept/demo — not an official MRT Jakarta product; data simulated.**
-> Konsep/demo — bukan produk resmi MRT Jakarta; data disimulasikan.
+> **Concept/demo — not an official MRT Jakarta product. All operational data is simulated.**
 
 ![MRT3D Sim — simulated Bundaran HI station, 3D view](https://raw.githubusercontent.com/mrt3d-sim/viewer/main/docs/media/demo-light.gif)
 

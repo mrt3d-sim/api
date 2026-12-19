@@ -1,6 +1,7 @@
 // Command wsprobe connects to the api WebSocket stream and prints the type and seq of the first
 // N messages. It exits non-zero when the first message is not a snapshot or a delta seq does
-// not increase. Concept/demo — not an official MRT Jakarta product; data simulated.
+// not increase. Concept/demo — not an official MRT Jakarta product. All operational data is
+// simulated.
 //
 //	go run ./cmd/wsprobe --url ws://localhost:8080/api/v1/stream --n 10 --origin http://localhost:5173
 package main
