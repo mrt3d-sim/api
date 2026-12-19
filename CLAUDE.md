@@ -42,7 +42,7 @@ Platform docs (private companion repo `platform`, members only): `docs/PRD.md`, 
 
 - No credentials in any file, prompt, commit or log. `.env` is untracked; `.env.example` has names only.
 - No internal MRT hosts or databases. Reference data only from public `https://www.jakartamrt.co.id` and the public business site `https://bisnis.jakartamrt.co.id`, each seed record with a source URL or `assumption`.
-- Any UI/doc surface shows: "Concept/demo — not an official MRT Jakarta product; data simulated."
+- This repo has no UI; README and other docs carry: "Concept/demo — not an official MRT Jakarta product. All operational data is simulated."
 - One framework (Gin). Go never goes into any frontend repo.
 - Contract-first; no hand-edited generated code.
 - Conventional Commits (`feat(scope):`, `fix:`, `chore:`, `docs:`), one logical change per commit, no `Co-Authored-By`.
