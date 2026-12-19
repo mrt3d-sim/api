@@ -110,8 +110,8 @@ func TestContractEvents(t *testing.T) {
 	if err := yaml.Unmarshal(b, &doc); err != nil {
 		t.Fatal(err)
 	}
-	if len(doc.Components.Messages) != 3 {
-		t.Fatalf("%d messages, want 3", len(doc.Components.Messages))
+	if _, ok := doc.Components.Messages["userCredentialsChanged"]; !ok {
+		t.Fatal("no event for changed credentials in the contract")
 	}
 	for name, m := range doc.Components.Messages {
 		v := newVerifier(t, http.NotFound)
