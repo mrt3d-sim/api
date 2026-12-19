@@ -266,6 +266,7 @@ func (s *server) send(c *gin.Context, name contracts.CommandName, incidentID *st
 		writeError(c, http.StatusServiceUnavailable, contracts.ReasonKeyBrokerUnavailable, "rabbitmq connection is down")
 		return
 	case errors.Is(err, context.Canceled):
+		c.Set(resultKey, "client_closed")
 		c.AbortWithStatus(statusClientClosed)
 		return
 	case errors.Is(err, control.ErrTimeout), errors.Is(err, context.DeadlineExceeded):
@@ -289,5 +290,6 @@ func (s *server) send(c *gin.Context, name contracts.CommandName, incidentID *st
 	case incidentID != nil:
 		res.IncidentId = incidentID
 	}
+	c.Set(resultKey, string(res.Status))
 	c.JSON(status, res)
 }

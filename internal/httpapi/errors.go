@@ -17,10 +17,12 @@ import (
 )
 
 func writeError(c *gin.Context, status int, reason contracts.ReasonKey, msg string) {
+	c.Set(resultKey, string(reason))
 	c.AbortWithStatusJSON(status, contracts.ErrorBody{Reason: reason, Message: msg})
 }
 
 func writeCorrelatedError(c *gin.Context, status int, reason contracts.ReasonKey, msg string, id uuid.UUID) {
+	c.Set(resultKey, string(reason))
 	c.AbortWithStatusJSON(status, contracts.ErrorBody{Reason: reason, Message: msg, CorrelationId: &id})
 }
 
@@ -33,6 +35,7 @@ func writeInvalid(c *gin.Context, details []contracts.ErrorDetail) {
 	if d.Path != "" {
 		msg = fmt.Sprintf("request validation failed at %s: %s", d.Path, d.Reason)
 	}
+	c.Set(resultKey, string(contracts.ReasonKeyInvalidRequest))
 	c.AbortWithStatusJSON(http.StatusBadRequest, contracts.ErrorBody{
 		Reason: contracts.ReasonKeyInvalidRequest, Message: msg, Details: &details,
 	})

@@ -1,7 +1,6 @@
 package amqpio
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -27,7 +26,6 @@ import (
 	"github.com/mrt3d-sim/api/internal/control"
 	"github.com/mrt3d-sim/api/internal/events"
 	"github.com/mrt3d-sim/api/internal/httpapi"
-	"github.com/mrt3d-sim/api/internal/logging"
 	"github.com/mrt3d-sim/api/internal/refdata"
 	"github.com/mrt3d-sim/api/internal/state"
 )
@@ -534,52 +532,20 @@ func TestRPCCommandExpiresInQueue(t *testing.T) {
 	}
 }
 
-type syncBuf struct {
-	mu sync.Mutex
-	b  bytes.Buffer
-}
-
-func (s *syncBuf) Write(p []byte) (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.b.Write(p)
-}
-
-func (s *syncBuf) String() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.b.String()
-}
-
 // TestRequestIDReachesBroker (decision 195): the id of the REST call is the AMQP header of the
-// command and on the api's log lines about it; a command sent without an id has no header.
+// command; a command sent without an id has no header.
 func TestRequestIDReachesBroker(t *testing.T) {
 	url := testURL(t)
 	queue := uniqueQueue(t)
-	sim := fakeSimulator(t, url, queue, func(cmd contracts.Command) (*contracts.CommandAck, *contracts.CommandReject, time.Duration) {
-		if commandOf(t, cmd) == contracts.CommandNamePause {
-			return nil, nil, 0
-		}
-		return &contracts.CommandAck{}, nil, 0
-	})
-	logs := &syncBuf{}
-	r := startRPC(t, url, queue, logging.New(logs))
+	sim := fakeSimulator(t, url, queue, replyByMode("ack"))
+	r := startRPC(t, url, queue, nil)
 
 	req := httptest.NewRequest(http.MethodPost, "http://api.test/api/v1/control/pause", nil)
-	req.Header.Set("X-Request-ID", "req-timeout-1")
+	req.Header.Set("X-Request-ID", "req-1")
 	w := httptest.NewRecorder()
 	controlRouter(t, r).ServeHTTP(w, req)
-	if w.Code != http.StatusGatewayTimeout {
-		t.Fatalf("status %d, want 504", w.Code)
-	}
-	found := false
-	for line := range strings.Lines(logs.String()) {
-		if strings.Contains(line, `"msg":"command timed out"`) {
-			found = strings.Contains(line, `"request_id":"req-timeout-1"`)
-		}
-	}
-	if !found {
-		t.Fatalf("no timeout line with the request id: %s", logs.String())
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d, want 200", w.Code)
 	}
 
 	cmd, _ := mustBuild(t, commandCases()[2])
@@ -588,7 +554,7 @@ func TestRequestIDReachesBroker(t *testing.T) {
 	}
 	sim.mu.Lock()
 	defer sim.mu.Unlock()
-	if len(sim.headers) != 2 || sim.headers[0]["X-Request-ID"] != "req-timeout-1" || len(sim.headers[1]) != 0 {
+	if len(sim.headers) != 2 || sim.headers[0]["X-Request-ID"] != "req-1" || len(sim.headers[1]) != 0 {
 		t.Fatalf("command headers %v, want the id on the first only", sim.headers)
 	}
 }

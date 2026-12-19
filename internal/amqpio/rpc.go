@@ -133,7 +133,6 @@ func (r *RPC) Send(ctx context.Context, cmd contracts.Command) (contracts.Comman
 	case d := <-reply:
 		return decodeReply(d.Body)
 	case <-timer.C:
-		r.log.WarnContext(ctx, "command timed out", "command", string(head.Command), "correlation_id", id)
 		return contracts.CommandAck{}, control.ErrTimeout
 	case <-ctx.Done():
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {

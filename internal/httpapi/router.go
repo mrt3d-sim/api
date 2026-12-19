@@ -87,7 +87,7 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 	r := gin.New()
 	r.RedirectTrailingSlash = false
 	r.RedirectFixedPath = false
-	r.Use(requestID)
+	r.Use(requestID, logControl(d.Log))
 	// A nil writer turns off gin's own plain-text panic log.
 	r.Use(gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, rec any) {
 		d.Log.ErrorContext(c.Request.Context(), "panic in handler",
@@ -125,7 +125,7 @@ func replayGuard(ctrl control.Controller) gin.HandlerFunc {
 		replay = true
 	}
 	return func(c *gin.Context) {
-		if replay && strings.HasPrefix(c.FullPath(), "/api/v1/control/") {
+		if replay && strings.HasPrefix(c.FullPath(), controlPrefix) {
 			writeError(c, http.StatusConflict, contracts.ReasonKeyReplayMode,
 				"control is disabled while replaying a recorded fixture")
 		}

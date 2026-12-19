@@ -92,9 +92,13 @@ func TestRequestIDOnEveryResponse(t *testing.T) {
 					}
 					return
 				}
+				first, rest, _ := strings.Cut(logs.String(), "\n")
+				if l := controlLines(t, rest); len(l) != 1 || l[0]["request_id"] != got[0] {
+					t.Fatalf("after the error want one control line with request_id %s, got %q", got[0], rest)
+				}
 				var line map[string]any
-				if err := json.Unmarshal(logs.Bytes(), &line); err != nil {
-					t.Fatalf("want one JSON line, got %q: %v", logs.String(), err)
+				if err := json.Unmarshal([]byte(first), &line); err != nil {
+					t.Fatalf("log line %q: %v", first, err)
 				}
 				if line["msg"] != tc.log || line["request_id"] != got[0] {
 					t.Fatalf("log %v, want %q with request_id %s", line, tc.log, got[0])
