@@ -41,6 +41,8 @@ const (
 	dbStartTimeout    = 30 * time.Second
 	gapWarnAfter      = 5 * time.Second
 	gapWatchInterval  = time.Second
+	// userEventsExchange is fixed by the contract of auth.
+	userEventsExchange = "mrt3d.auth"
 )
 
 func main() {
@@ -161,6 +163,13 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 				fatal <- fmt.Errorf("consume events: %w", err)
 			}
 		})
+		if verifier != nil {
+			workers.Go(func() {
+				if err := amqpio.ConsumeUserEvents(workCtx, conn, userEventsExchange, verifier.ApplyEvent); err != nil {
+					log.Error("account events stopped", "err", err)
+				}
+			})
+		}
 	}
 
 	// Registered after the broker defers, so workers stop before the RPC and connection close.

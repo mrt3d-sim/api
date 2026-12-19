@@ -14,6 +14,8 @@ import (
 
 	amqp "github.com/rabbitmq/amqp091-go"
 
+	"github.com/mrt3d-sim/api/internal/auth"
+	"github.com/mrt3d-sim/api/internal/auth/authtest"
 	"github.com/mrt3d-sim/api/internal/contracts"
 	"github.com/mrt3d-sim/api/internal/events"
 	"github.com/mrt3d-sim/api/internal/state"
@@ -88,7 +90,7 @@ func start(t *testing.T) *harness {
 	h := &harness{conn: c, exchange: uniqueExchange(t), store: state.NewStore(), ready: ready}
 	done := make(chan error, 1)
 	go func() {
-		done <- consume(ctx, c, h.exchange, func(ev events.Event) { h.store.Apply(ev) }, func(q string) { ready <- q })
+		done <- consume(ctx, c, h.exchange, simKeys, decodeInto(func(ev events.Event) { h.store.Apply(ev) }), func(q string) { ready <- q })
 	}()
 	t.Cleanup(func() {
 		cancel()
@@ -159,6 +161,59 @@ func TestConsumeSkipsGarbage(t *testing.T) {
 	h.publish(t, "delta", []byte(`{"type":"other"}`))
 	h.publish(t, lines[1].key, lines[1].raw)
 	h.waitSeq(t, 1)
+}
+
+// TestUserEvents (API-16): an account event refuses older tokens within a second, a malformed one
+// is skipped, and the simulation stream on the same connection goes on.
+func TestUserEvents(t *testing.T) {
+	h := start(t)
+	v := signer.Verifier()
+	exchange := uniqueExchange(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	ready, done := make(chan string, 8), make(chan error, 1)
+	go func() {
+		done <- consume(ctx, h.conn, exchange, userKeys, v.ApplyEvent, func(q string) { ready <- q })
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+		if ch, _, err := h.conn.Channel(context.Background()); err == nil {
+			_ = ch.ExchangeDelete(exchange, false, false)
+		}
+	})
+	select {
+	case <-ready:
+	case <-time.After(10 * time.Second):
+		t.Fatal("consumer not ready")
+	}
+	publish := func(key, body string) {
+		t.Helper()
+		if err := h.pub.PublishWithContext(ctx, exchange, key, false, false, amqp.Publishing{Body: []byte(body)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := signer.Sign(4, "sim.control")
+	if _, err := v.Verify(old); err != nil {
+		t.Fatal(err)
+	}
+	publish("user.disabled", "not json")
+	publish("user.roles_changed", `{"type":"user.roles_changed","user_id":"`+authtest.UserID+`","security_version":5}`)
+	deadline := time.Now().Add(time.Second)
+	for {
+		_, err := v.Verify(old)
+		if errors.Is(err, auth.ErrStale) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("old token after the event: %v", err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, err := v.Verify(signer.Sign(5, "sim.control")); err != nil {
+		t.Fatalf("new token: %v", err)
+	}
+	h.publish(t, "snapshot", fixtureLines(t)[0].raw)
+	h.waitSeq(t, 0)
 }
 
 func TestHealthyFlag(t *testing.T) {

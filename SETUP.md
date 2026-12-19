@@ -64,7 +64,7 @@ Integration tests need the local stack (`make up` in `../platform`) and these va
 | Variable | Effect |
 |---|---|
 | `API_TEST_POSTGRES_DSN` | PostgreSQL for db/migration/seed tests (each test uses its own schema) |
-| `API_TEST_AMQP_URL` | RabbitMQ for event-consumer and request-reply tests |
+| `API_TEST_AMQP_URL` | RabbitMQ for event-consumer, account-event and request-reply tests |
 | `API_REQUIRE_INFRA=1` | fail instead of skip when the two above are unset |
 | `API_REQUIRE_PLATFORM=1` | fail instead of skip when `../platform` (contracts, fixtures) is missing |
 | `API_LOAD_SECONDS=60` | length of the API-03 fan-out run (`TestStreamFanOut10`) |

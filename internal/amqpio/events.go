@@ -17,10 +17,31 @@ import (
 // bound to "snapshot" and "delta" (auto-ack), and redeclares and resumes after every reconnect.
 // Undecodable messages are logged and skipped. apply runs on the consumer goroutine, in order.
 func ConsumeEvents(ctx context.Context, c *Conn, exchange string, apply func(events.Event)) error {
-	return consume(ctx, c, exchange, apply, nil)
+	return consume(ctx, c, exchange, simKeys, decodeInto(apply), nil)
 }
 
-func consume(ctx context.Context, c *Conn, exchange string, apply func(events.Event), onReady func(queue string)) error {
+// ConsumeUserEvents hands the body of every account event of auth (`user.*`) to apply until ctx
+// ends, the same way and on its own channel; a body that apply refuses is logged and skipped.
+func ConsumeUserEvents(ctx context.Context, c *Conn, exchange string, apply func(body []byte) error) error {
+	return consume(ctx, c, exchange, userKeys, apply, nil)
+}
+
+var (
+	simKeys  = []string{string(events.KindSnapshot), string(events.KindDelta)}
+	userKeys = []string{"user.*"}
+)
+
+func decodeInto(apply func(events.Event)) func([]byte) error {
+	return func(body []byte) error {
+		ev, err := events.Decode(body)
+		if err == nil {
+			apply(ev)
+		}
+		return err
+	}
+}
+
+func consume(ctx context.Context, c *Conn, exchange string, keys []string, apply func(body []byte) error, onReady func(queue string)) error {
 	var gen uint64
 	for {
 		if !c.isCurrent(gen) {
@@ -35,13 +56,13 @@ func consume(ctx context.Context, c *Conn, exchange string, apply func(events.Ev
 		}
 		ch, _, err := c.Channel(ctx)
 		if err != nil {
-			c.log.Warn("event consumer channel failed, retrying", "err", err)
+			c.log.Warn("event consumer channel failed, retrying", "exchange", exchange, "err", err)
 			if !c.sleepCtx(ctx, retryDelay) {
 				return nil
 			}
 			continue
 		}
-		deliveries, queue, err := subscribe(ch, exchange)
+		deliveries, queue, err := subscribe(ch, exchange, keys)
 		if err != nil {
 			c.log.Warn("event consumer setup failed, retrying", "exchange", exchange, "err", err)
 			_ = ch.Close()
@@ -60,7 +81,7 @@ func consume(ctx context.Context, c *Conn, exchange string, apply func(events.Ev
 		}
 		// Channel-level loss (consumer cancelled, queue deleted) with the connection still up
 		// resubscribes on the same generation; a lost connection waits for the next one.
-		c.log.Warn("event consumer stopped, resubscribing")
+		c.log.Warn("event consumer stopped, resubscribing", "exchange", exchange)
 		if !c.sleepCtx(ctx, retryDelay) {
 			return nil
 		}
@@ -88,7 +109,7 @@ func (c *Conn) sleepCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-func subscribe(ch *amqp.Channel, exchange string) (<-chan amqp.Delivery, string, error) {
+func subscribe(ch *amqp.Channel, exchange string, keys []string) (<-chan amqp.Delivery, string, error) {
 	if err := ch.ExchangeDeclare(exchange, "topic", true, false, false, false, nil); err != nil {
 		return nil, "", fmt.Errorf("declare exchange %s: %w", exchange, err)
 	}
@@ -96,7 +117,7 @@ func subscribe(ch *amqp.Channel, exchange string) (<-chan amqp.Delivery, string,
 	if err != nil {
 		return nil, "", fmt.Errorf("declare queue: %w", err)
 	}
-	for _, key := range []string{string(events.KindSnapshot), string(events.KindDelta)} {
+	for _, key := range keys {
 		if err := ch.QueueBind(q.Name, key, exchange, false, nil); err != nil {
 			return nil, "", fmt.Errorf("bind %s: %w", key, err)
 		}
@@ -108,7 +129,7 @@ func subscribe(ch *amqp.Channel, exchange string) (<-chan amqp.Delivery, string,
 	return d, q.Name, nil
 }
 
-func pump(ctx context.Context, log *slog.Logger, deliveries <-chan amqp.Delivery, apply func(events.Event)) {
+func pump(ctx context.Context, log *slog.Logger, deliveries <-chan amqp.Delivery, apply func(body []byte) error) {
 	for {
 		select {
 		case <-ctx.Done():
@@ -117,12 +138,9 @@ func pump(ctx context.Context, log *slog.Logger, deliveries <-chan amqp.Delivery
 			if !ok {
 				return
 			}
-			ev, err := events.Decode(d.Body)
-			if err != nil {
+			if err := apply(d.Body); err != nil {
 				log.Warn("event skipped: undecodable", "routing_key", d.RoutingKey, "body_bytes", len(d.Body))
-				continue
 			}
-			apply(ev)
 		}
 	}
 }

@@ -499,7 +499,7 @@ func TestLiveModeReadyz(t *testing.T) {
 		r.Checks.Rabbitmq != contracts.ReadinessCheckOk || r.Checks.Snapshot != contracts.ReadinessCheckOk {
 		t.Fatalf("readyz after snapshot = %d %+v", code, r)
 	}
-	// Nobody answers the command queue: a token that counts gets 504.
+	// Nobody answers the command queue: a token that counts gets 504, a stale one 401.
 	token := signer.Sign(4, "sim.control")
 	pause := func() (int, contracts.ReasonKey) {
 		req, err := http.NewRequest(http.MethodPost, in.base+"/api/v1/control/pause", nil)
@@ -521,4 +521,13 @@ func TestLiveModeReadyz(t *testing.T) {
 	if code, reason := pause(); code != http.StatusGatewayTimeout {
 		t.Fatalf("pause = %d %s, want 504", code, reason)
 	}
+	waitFor(t, "token_stale after user.disabled", func() bool {
+		err := pub.PublishWithContext(context.Background(), userEventsExchange, "user.disabled", false, false,
+			amqp.Publishing{Body: fmt.Appendf(nil, `{"user_id":%q,"security_version":5}`, authtest.UserID)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, reason := pause()
+		return reason == contracts.ReasonKeyTokenStale
+	})
 }

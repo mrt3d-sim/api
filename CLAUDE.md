@@ -36,6 +36,7 @@ Full stack: `make up` from `../platform`.
 - Events in: simulator delta each tick + snapshot every 5 s wall-clock (`seq` increasing). Commands out: request-reply with `reply_to` + `correlation_id`.
 - Standalone / mock mode: replay mode streams the shared NDJSON fixture (`../platform/contracts/fixtures/`, PLAT-06) as live state; control endpoints return 409 with a reason key (API-11, NFR-17).
 - Access (API-16): the `security` block of an operation names its permission; `internal/httpapi/auth.go` reads it from there. Token from the cookie `mrt3d_access` (then `Origin` must be in `CORS_ALLOWED_ORIGINS`) or as a bearer token, which wins. Everything without that block is public, the WebSocket too. `AUTH_ISSUER` or `AUTH_JWKS_URL` empty, or keys never fetched: 503 `auth_unavailable`; no switch opens the controls.
+- Account events (`user.*` on the exchange `mrt3d.auth`) refuse older tokens for 15 minutes (401 `token_stale`); best effort, on their own channel, never in replay mode.
 - Endpoints (illustrative; contract is authoritative): `/api/v1/state`, `/api/v1/stations`, `/api/v1/stations/{id}/facilities`, `/api/v1/stations/{id}/timetable?day_type=`, `/api/v1/alerts?limit=`, control endpoints, WebSocket stream, `/healthz`, `/readyz`.
 
 Platform docs (private companion repo `platform`, members only): `docs/PRD.md`, `docs/ARCHITECTURE.md`, ADRs 0002, 0004, 0005, 0006, 0010, 0014 (`docs/decisions`).
