@@ -74,7 +74,7 @@ func (s *server) stream(c *gin.Context) {
 				holdC = nil
 			}
 			if err := s.write(ctx, conn, msg.Data); err != nil {
-				s.d.Log.Debug("stream write failed", "err", err)
+				s.d.Log.DebugContext(ctx, "stream write failed", "err", err)
 				return
 			}
 		}

@@ -28,7 +28,7 @@ type server struct {
 var _ contracts.ServerInterface = (*server)(nil)
 
 func (s *server) internal(c *gin.Context, what string, err error) {
-	s.d.Log.Error(what, "path", c.FullPath(), "err", err)
+	s.d.Log.ErrorContext(c.Request.Context(), what, "path", c.FullPath(), "err", err)
 	writeError(c, http.StatusInternalServerError, contracts.ReasonKeyInternalError, "internal error")
 }
 

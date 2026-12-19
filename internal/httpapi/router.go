@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -14,10 +15,12 @@ import (
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	ginmw "github.com/oapi-codegen/gin-middleware"
 
 	"github.com/mrt3d-sim/api/internal/contracts"
 	"github.com/mrt3d-sim/api/internal/control"
+	"github.com/mrt3d-sim/api/internal/logging"
 	"github.com/mrt3d-sim/api/internal/refdata"
 	"github.com/mrt3d-sim/api/internal/state"
 )
@@ -39,7 +42,7 @@ type Deps struct {
 	Log               *slog.Logger
 }
 
-// NewRouter builds the gin engine with CORS, OpenAPI request validation and all routes.
+// NewRouter builds the gin engine with request ids, CORS, OpenAPI request validation and all routes.
 func NewRouter(d Deps) (*gin.Engine, error) {
 	if d.Store == nil || d.Repo == nil || d.Control == nil {
 		return nil, errors.New("httpapi: Store, Repo and Control are required")
@@ -84,8 +87,11 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 	r := gin.New()
 	r.RedirectTrailingSlash = false
 	r.RedirectFixedPath = false
-	r.Use(gin.CustomRecovery(func(c *gin.Context, rec any) {
-		d.Log.Error("panic in handler", "path", c.FullPath(), "panic", rec)
+	r.Use(requestID)
+	// A nil writer turns off gin's own plain-text panic log.
+	r.Use(gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, rec any) {
+		d.Log.ErrorContext(c.Request.Context(), "panic in handler",
+			"path", c.FullPath(), "panic", rec, "stack", string(debug.Stack()))
 		writeError(c, http.StatusInternalServerError, contracts.ReasonKeyInternalError, "internal error")
 	}))
 	r.Use(cors.New(corsCfg))
@@ -97,6 +103,17 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 	contracts.RegisterHandlersWithOptions(api, s, contracts.GinServerOptions{ErrorHandler: bindErrorHandler})
 	r.GET("/api/v1/stream", s.stream)
 	return r, nil
+}
+
+// requestID puts the caller's X-Request-ID, or a new one when it is missing or invalid, on the
+// response and in the request context.
+func requestID(c *gin.Context) {
+	id := c.GetHeader(logging.RequestIDHeader)
+	if !logging.ValidRequestID(id) {
+		id = uuid.NewString()
+	}
+	c.Header(logging.RequestIDHeader, id)
+	c.Request = c.Request.WithContext(logging.WithRequestID(c.Request.Context(), id))
 }
 
 // replayGuard answers every control route with 409 in replay mode, before body validation

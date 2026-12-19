@@ -20,6 +20,7 @@ type respondFunc func(cmd contracts.Command) (ack *contracts.CommandAck, reject 
 type fakeSim struct {
 	mu       sync.Mutex
 	received []contracts.Command
+	headers  []amqp.Table
 }
 
 func (f *fakeSim) commands() []contracts.Command {
@@ -97,6 +98,7 @@ func (f *fakeSim) handle(t *testing.T, ch *amqp.Channel, d amqp.Delivery, respon
 	}
 	f.mu.Lock()
 	f.received = append(f.received, cmd)
+	f.headers = append(f.headers, d.Headers)
 	f.mu.Unlock()
 
 	ack, reject, delay := respond(cmd)

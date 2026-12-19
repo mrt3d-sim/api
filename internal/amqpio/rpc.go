@@ -14,6 +14,7 @@ import (
 
 	"github.com/mrt3d-sim/api/internal/contracts"
 	"github.com/mrt3d-sim/api/internal/control"
+	"github.com/mrt3d-sim/api/internal/logging"
 )
 
 // DefaultCommandTimeout is how long Send waits for the simulator's reply (API-07).
@@ -106,8 +107,13 @@ func (r *RPC) Send(ctx context.Context, cmd contracts.Command) (contracts.Comman
 		r.mu.Unlock()
 	}()
 
+	var headers amqp.Table
+	if rid := logging.RequestID(ctx); rid != "" {
+		headers = amqp.Table{logging.RequestIDHeader: rid}
+	}
 	pctx, cancel := context.WithDeadline(ctx, deadline)
 	err = sess.ch.PublishWithContext(pctx, "", r.queue, false, false, amqp.Publishing{
+		Headers:       headers,
 		ContentType:   "application/json",
 		DeliveryMode:  amqp.Transient,
 		Expiration:    strconv.FormatInt(r.timeout.Milliseconds(), 10),
@@ -117,7 +123,7 @@ func (r *RPC) Send(ctx context.Context, cmd contracts.Command) (contracts.Comman
 	})
 	cancel()
 	if err != nil {
-		r.log.Warn("command publish failed", "command", string(head.Command), "err", err)
+		r.log.WarnContext(ctx, "command publish failed", "command", string(head.Command), "err", err)
 		return contracts.CommandAck{}, errors.Join(control.ErrBrokerUnavailable, err)
 	}
 
@@ -127,7 +133,7 @@ func (r *RPC) Send(ctx context.Context, cmd contracts.Command) (contracts.Comman
 	case d := <-reply:
 		return decodeReply(d.Body)
 	case <-timer.C:
-		r.log.Warn("command timed out", "command", string(head.Command), "correlation_id", id)
+		r.log.WarnContext(ctx, "command timed out", "command", string(head.Command), "correlation_id", id)
 		return contracts.CommandAck{}, control.ErrTimeout
 	case <-ctx.Done():
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
