@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	ginmw "github.com/oapi-codegen/gin-middleware"
 
+	"github.com/mrt3d-sim/api/internal/auth"
 	"github.com/mrt3d-sim/api/internal/contracts"
 	"github.com/mrt3d-sim/api/internal/control"
 	"github.com/mrt3d-sim/api/internal/logging"
@@ -34,6 +35,8 @@ type Deps struct {
 	Store   *state.Store
 	Repo    refdata.Repository
 	Control control.Controller
+	// Auth checks access tokens; nil means auth is not configured and every control answers 503.
+	Auth *auth.Verifier
 	// Ready reports readiness; nil means only the snapshot check, others skipped.
 	Ready          func(ctx context.Context) contracts.Readiness
 	AllowedOrigins []string
@@ -65,8 +68,14 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 	corsCfg := cors.Config{
 		AllowOrigins: d.AllowedOrigins,
 		AllowMethods: []string{http.MethodGet, http.MethodPost, http.MethodDelete, http.MethodOptions},
-		AllowHeaders: []string{"Content-Type"},
-		MaxAge:       12 * time.Hour,
+		AllowHeaders: []string{"Authorization", "Content-Type"},
+		// The access token travels in a cookie.
+		AllowCredentials: true,
+		MaxAge:           12 * time.Hour,
+		// Asked only about an origin that is not listed: never allows it, gives the 403 its body.
+		AllowOriginWithContextFunc: func(c *gin.Context, _ string) bool {
+			return refuse(c, http.StatusForbidden, contracts.ReasonKeyOrigin, "this origin is not allowed") == nil
+		},
 	}
 	if err := corsCfg.Validate(); err != nil {
 		return nil, fmt.Errorf("httpapi: cors: %w", err)
@@ -78,7 +87,10 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 	}
 	spec.Servers = nil
 	validator := ginmw.OapiRequestValidatorWithOptions(spec, &ginmw.Options{
-		Options:           openapi3filter.Options{MultiError: true},
+		Options: openapi3filter.Options{
+			MultiError:         true,
+			AuthenticationFunc: authenticate(d.Auth, d.AllowedOrigins),
+		},
 		ErrorHandler:      validatorErrorHandler,
 		MultiErrorHandler: multiErrorHandler,
 	})

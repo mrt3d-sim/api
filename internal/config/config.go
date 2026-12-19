@@ -32,8 +32,11 @@ type Config struct {
 	EventsExchange string
 	CommandQueue   string
 	AllowedOrigins []string
-	ReplayFixture  string
-	ReplaySpeed    float64
+	// AuthIssuer and AuthJWKSURL have no default; with one empty the controls answer 503.
+	AuthIssuer    string
+	AuthJWKSURL   string
+	ReplayFixture string
+	ReplaySpeed   float64
 }
 
 func envOr(getenv func(string) string, key, def string) string {
@@ -69,6 +72,8 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 		AMQPURL:        envOr(getenv, "AMQP_URL", DefaultAMQPURL),
 		EventsExchange: envOr(getenv, "EVENTS_EXCHANGE", DefaultEventsExchange),
 		CommandQueue:   envOr(getenv, "COMMAND_QUEUE", DefaultCommandQueue),
+		AuthIssuer:     getenv("AUTH_ISSUER"),
+		AuthJWKSURL:    getenv("AUTH_JWKS_URL"),
 		ReplayFixture:  *replay,
 	}
 	if dsn := getenv("POSTGRES_DSN"); dsn != "" {

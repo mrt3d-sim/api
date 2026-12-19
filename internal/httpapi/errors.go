@@ -63,6 +63,9 @@ func multiErrorHandler(me openapi3.MultiError) error {
 }
 
 func validatorErrorHandler(c *gin.Context, msg string, status int) {
+	if c.IsAborted() { // authenticate has answered
+		return
+	}
 	if status == http.StatusNotFound {
 		writeError(c, http.StatusNotFound, contracts.ReasonKeyNotFound, "route not found")
 		return

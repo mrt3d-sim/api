@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mrt3d-sim/api/internal/amqpio"
+	"github.com/mrt3d-sim/api/internal/auth"
 	"github.com/mrt3d-sim/api/internal/config"
 	"github.com/mrt3d-sim/api/internal/contracts"
 	"github.com/mrt3d-sim/api/internal/control"
@@ -122,6 +123,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}
 
 	var ctrl control.Controller
+	var verifier *auth.Verifier
 	if replayMode {
 		ctrl = control.Replay{}
 		log.Info("replay mode", "fixture", cfg.ReplayFixture, "speed", cfg.ReplaySpeed)
@@ -136,6 +138,11 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			}
 		})
 	} else {
+		if cfg.AuthIssuer == "" || cfg.AuthJWKSURL == "" {
+			log.Warn("AUTH_ISSUER or AUTH_JWKS_URL is empty; every control answers 503")
+		} else if verifier, err = auth.New(workCtx, cfg.AuthIssuer, cfg.AuthJWKSURL, log); err != nil {
+			return err
+		}
 		conn := amqpio.Dial(workCtx, cfg.AMQPURL, log)
 		rpc := amqpio.NewRPC(conn, cfg.CommandQueue, 0, log)
 		defer func() {
@@ -177,7 +184,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	})
 
 	router, err := httpapi.NewRouter(httpapi.Deps{
-		Store: store, Repo: repo, Control: ctrl,
+		Store: store, Repo: repo, Control: ctrl, Auth: verifier,
 		Ready:          httpapi.Readiness(checks),
 		AllowedOrigins: cfg.AllowedOrigins,
 		Log:            log,

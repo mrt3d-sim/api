@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mrt3d-sim/api/internal/auth/authtest"
 	"github.com/mrt3d-sim/api/internal/contracts"
 	"github.com/mrt3d-sim/api/internal/control"
 	"github.com/mrt3d-sim/api/internal/httpapi"
@@ -63,13 +64,13 @@ func TestControlCallLogged(t *testing.T) {
 		{"replay", "POST", "/api/v1/control/reset", "", "", control.Replay{}, 3, 409, "reset", "replay_mode"},
 		{"no state", "DELETE", incidents + "/inc-0001", "", "", unused, 0, 503, "clear_incident", "state_unavailable"},
 		{"unknown incident", "DELETE", incidents + "/inc-9999", "", "", unused, 3, 404, "clear_incident", "not_found"},
-		{"origin refused", "POST", "/api/v1/control/pause", "", "http://evil.example", unused, 3, 403, "pause", "http_403"},
+		{"origin refused", "POST", "/api/v1/control/pause", "", "http://evil.example", unused, 3, 403, "pause", "origin"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			var logs bytes.Buffer
 			h, err := httpapi.NewRouter(httpapi.Deps{
-				Store: storeWith(t, tc.lines), Repo: memRepo(t), Control: tc.ctrl,
+				Store: storeWith(t, tc.lines), Repo: memRepo(t), Control: tc.ctrl, Auth: signer.Verifier(),
 				AllowedOrigins: testOrigins, Log: logging.New(&logs),
 			})
 			if err != nil {
@@ -80,6 +81,7 @@ func TestControlCallLogged(t *testing.T) {
 			if tc.body != "" {
 				req.Header.Set("Content-Type", "application/json")
 			}
+			req.Header.Set("Authorization", "Bearer "+signer.Sign(1, "sim.control"))
 			if tc.origin != "" {
 				req.Header.Set("Origin", tc.origin)
 			}
@@ -99,10 +101,17 @@ func TestControlCallLogged(t *testing.T) {
 			if ms, ok := l["duration_ms"].(float64); !ok || ms < 0 {
 				t.Errorf("duration_ms %v", l["duration_ms"])
 			}
-			if len(l) != 8 { // ts, level, service, msg, command, result, duration_ms, request_id
+			user := authtest.Login
+			if tc.name == "replay" || tc.name == "origin refused" || tc.name == "oversize body" {
+				user = "" // answered before the token is read
+			}
+			if l["user"] != user {
+				t.Errorf("user %v, want %q", l["user"], user)
+			}
+			if len(l) != 9 { // ts, level, service, msg, command, result, user, duration_ms, request_id
 				t.Errorf("unexpected fields: %v", l)
 			}
-			if s := logs.String(); strings.Contains(s, "ESC-P9") || strings.Contains(s, "inc-") {
+			if s := logs.String(); strings.Contains(s, "ESC-P9") || strings.Contains(s, "inc-") || strings.Contains(s, "eyJ") {
 				t.Errorf("log quotes the request: %s", s)
 			}
 		})

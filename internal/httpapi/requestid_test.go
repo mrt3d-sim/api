@@ -32,7 +32,7 @@ func TestRequestIDOnEveryResponse(t *testing.T) {
 		return fakeResult{err: errors.New("unexpected")}
 	}}
 	h, err := httpapi.NewRouter(httpapi.Deps{
-		Store: storeWith(t, 0), Repo: memRepo(t), Control: ctrl,
+		Store: storeWith(t, 0), Repo: memRepo(t), Control: ctrl, Auth: signer.Verifier(),
 		AllowedOrigins: testOrigins, Log: logging.New(&logs),
 	})
 	if err != nil {
@@ -67,6 +67,7 @@ func TestRequestIDOnEveryResponse(t *testing.T) {
 				for k, v := range tc.header {
 					req.Header[k] = v
 				}
+				req.Header.Set("Authorization", "Bearer "+signer.Sign(1, "sim.control"))
 				if sent != "" {
 					req.Header.Set(requestIDHeader, sent)
 				}

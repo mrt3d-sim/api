@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -20,6 +21,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	"github.com/mrt3d-sim/api/internal/auth/authtest"
 	"github.com/mrt3d-sim/api/internal/contracts"
 	"github.com/mrt3d-sim/api/internal/contracttest"
 	"github.com/mrt3d-sim/api/internal/control"
@@ -28,6 +30,9 @@ import (
 	"github.com/mrt3d-sim/api/internal/refdata"
 	"github.com/mrt3d-sim/api/internal/state"
 )
+
+// signer plays auth for every router of this package.
+var signer = authtest.New()
 
 func TestMain(m *testing.M) {
 	gin.SetMode(gin.TestMode)
@@ -129,6 +134,7 @@ func newRouter(t testing.TB, e env) http.Handler {
 		Store:             e.store,
 		Repo:              e.repo,
 		Control:           e.ctrl,
+		Auth:              signer.Verifier(),
 		Ready:             e.ready,
 		AllowedOrigins:    testOrigins,
 		StreamHoldTimeout: e.hold,
@@ -139,6 +145,7 @@ func newRouter(t testing.TB, e env) http.Handler {
 	return r
 }
 
+// do sends the request of a person who may control the simulation.
 func do(t testing.TB, h http.Handler, method, path, body string) (int, []byte) {
 	t.Helper()
 	var rd io.Reader
@@ -149,6 +156,7 @@ func do(t testing.TB, h http.Handler, method, path, body string) (int, []byte) {
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	req.Header.Set("Authorization", "Bearer "+signer.Sign(1, "sim.control"))
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 	return w.Code, w.Body.Bytes()
@@ -720,7 +728,7 @@ func TestCORS(t *testing.T) {
 			req := httptest.NewRequest(http.MethodOptions, "http://api.test/api/v1/control/speed", nil)
 			req.Header.Set("Origin", tc.origin)
 			req.Header.Set("Access-Control-Request-Method", "POST")
-			req.Header.Set("Access-Control-Request-Headers", "Content-Type")
+			req.Header.Set("Access-Control-Request-Headers", "Authorization, Content-Type")
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, req)
 			if w.Code != tc.code {
@@ -729,6 +737,15 @@ func TestCORS(t *testing.T) {
 			if got := w.Header().Get("Access-Control-Allow-Origin"); got != tc.allowOrig {
 				t.Fatalf("Access-Control-Allow-Origin %q, want %q", got, tc.allowOrig)
 			}
+			if tc.allowOrig == "" {
+				errBody(t, w.Code, w.Body.Bytes(), http.StatusForbidden, contracts.ReasonKeyOrigin)
+				return
+			}
+			if w.Header().Get("Access-Control-Allow-Credentials") != "true" ||
+				w.Header().Get("Access-Control-Allow-Headers") != "Authorization,Content-Type" ||
+				!slices.Contains(w.Header().Values("Vary"), "Origin") {
+				t.Fatalf("headers %v", w.Header())
+			}
 		})
 	}
 	t.Run("simple request from listed origin", func(t *testing.T) {
@@ -736,7 +753,8 @@ func TestCORS(t *testing.T) {
 		req.Header.Set("Origin", "http://localhost:4321")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
-		if w.Code != http.StatusOK || w.Header().Get("Access-Control-Allow-Origin") != "http://localhost:4321" {
+		if w.Code != http.StatusOK || w.Header().Get("Access-Control-Allow-Origin") != "http://localhost:4321" ||
+			w.Header().Get("Access-Control-Allow-Credentials") != "true" || w.Header().Get("Vary") != "Origin" {
 			t.Fatalf("status %d allow-origin %q", w.Code, w.Header().Get("Access-Control-Allow-Origin"))
 		}
 	})
@@ -829,7 +847,7 @@ func TestControlContextErrors(t *testing.T) {
 			lc := &logCounter{}
 			ctrl := &fakeController{result: func(contracts.Command) fakeResult { return fakeResult{err: tc.err} }}
 			r, err := httpapi.NewRouter(httpapi.Deps{
-				Store: storeWith(t, 3), Repo: memRepo(t), Control: ctrl,
+				Store: storeWith(t, 3), Repo: memRepo(t), Control: ctrl, Auth: signer.Verifier(),
 				AllowedOrigins: testOrigins, Log: slog.New(lc),
 			})
 			if err != nil {

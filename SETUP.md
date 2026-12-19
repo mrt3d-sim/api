@@ -13,7 +13,7 @@ General machine setup (Homebrew, Docker, gh, etc.): `docs/SETUP-MACBOOK.md` in t
 3. golangci-lint v2: `brew install golangci-lint`.
 4. oapi-codegen is pinned (`v2.8.2`) through the `tool` directive in `go.mod`; do not install it separately. Run it as `go tool oapi-codegen` (via `go generate ./...` or `bash scripts/gen-contracts.sh`).
 5. Docker Desktop for PostgreSQL and RabbitMQ (`make up` in `../platform`).
-6. Optional: the variables are read from the process environment only; nothing loads `.env` by itself. To use one: `cp .env.example .env`, fill local values (never commit `.env`), then `set -a; . ./.env; set +a` in the shell before `go run`. Without it the code defaults work against the local stack: `AMQP_URL=amqp://localhost:5672/`, `POSTGRES_DSN=postgres://mrt3d@localhost:5432/mrt3d?sslmode=disable`, port 8080.
+6. Optional: the variables are read from the process environment only; nothing loads `.env` by itself. To use one: `cp .env.example .env`, fill local values (never commit `.env`), then `set -a; . ./.env; set +a` in the shell before `go run`. Without it the code defaults work against the local stack: `AMQP_URL=amqp://localhost:5672/`, `POSTGRES_DSN=postgres://mrt3d@localhost:5432/mrt3d?sslmode=disable`, port 8080. `AUTH_ISSUER` and `AUTH_JWKS_URL` have no default: without them the controls answer 503 `auth_unavailable` and everything else works.
 
 ## 2. Run
 
@@ -21,14 +21,18 @@ Full stack (postgres, rabbitmq, simulator, and this api built from its Dockerfil
 
 ```bash
 cd ../platform && make up
-make demo-reset          # resets the simulator via POST /api/v1/control/reset; exits 0 in live mode
+make demo-reset DEMO_LOGIN=<username>   # POST /api/v1/control/reset as an account with sim.control
 ```
 
 Api from source in live mode (stop the compose `api` container first, it holds port 8080: `docker compose stop api` in `../platform`):
 
 ```bash
+AUTH_ISSUER=http://localhost:8083 AUTH_JWKS_URL=http://localhost:8083/.well-known/jwks.json \
 go run ./cmd/api
 ```
+
+`auth` may start later or be down: the keys are fetched again when a token needs them. Until then a control
+with a token answers 503 `auth_unavailable`.
 
 Replay mode, no simulator and no RabbitMQ (reference data and history in memory unless `POSTGRES_DSN` is set):
 

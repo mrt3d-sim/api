@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 	amqp "github.com/rabbitmq/amqp091-go"
 
+	"github.com/mrt3d-sim/api/internal/auth/authtest"
 	"github.com/mrt3d-sim/api/internal/contracts"
 	"github.com/mrt3d-sim/api/internal/contracttest"
 	"github.com/mrt3d-sim/api/internal/control"
@@ -338,6 +339,8 @@ func TestRPCBrokerDown(t *testing.T) {
 	}
 }
 
+var signer = authtest.New()
+
 func controlRouter(t *testing.T, ctrl control.Controller) http.Handler {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -354,7 +357,7 @@ func controlRouter(t *testing.T, ctrl control.Controller) http.Handler {
 		t.Fatal(err)
 	}
 	h, err := httpapi.NewRouter(httpapi.Deps{
-		Store: store, Repo: refdata.NewMemory(seed), Control: ctrl,
+		Store: store, Repo: refdata.NewMemory(seed), Control: ctrl, Auth: signer.Verifier(),
 		AllowedOrigins: []string{"http://localhost:4321"},
 	})
 	if err != nil {
@@ -418,6 +421,7 @@ func TestControlEndToEnd(t *testing.T) {
 						if ep.body != "" {
 							req.Header.Set("Content-Type", "application/json")
 						}
+						req.Header.Set("Authorization", "Bearer "+signer.Sign(1, "sim.control"))
 						w := httptest.NewRecorder()
 						start := time.Now()
 						h.ServeHTTP(w, req)
@@ -541,6 +545,7 @@ func TestRequestIDReachesBroker(t *testing.T) {
 	r := startRPC(t, url, queue, nil)
 
 	req := httptest.NewRequest(http.MethodPost, "http://api.test/api/v1/control/pause", nil)
+	req.Header.Set("Authorization", "Bearer "+signer.Sign(1, "sim.control"))
 	req.Header.Set("X-Request-ID", "req-1")
 	w := httptest.NewRecorder()
 	controlRouter(t, r).ServeHTTP(w, req)

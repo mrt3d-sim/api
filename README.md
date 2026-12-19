@@ -14,8 +14,8 @@ MRT3D Sim is a concept demo of a 3D simulation of an MRT Jakarta station (Bundar
 This repo is the server between the simulator and the screens. It keeps the latest simulated station
 state in memory and streams it over WebSocket (a full snapshot first, then ordered changes), so the 3D
 viewer and the 2D dashboard always agree. It also serves reference data (stations, facilities,
-timetable) and alert history, and forwards demo controls (speed, pause, jump, incidents) to the
-simulator. It never owns live state; the simulator does. See the
+timetable) and alert history, and forwards demo controls (speed, pause, jump, incidents) of a
+signed-in person to the simulator. It never owns live state; the simulator does. See the
 [MRT3D Sim organisation](https://github.com/mrt3d-sim) for the other repos.
 
 ## Run it
@@ -62,12 +62,17 @@ The OpenAPI 3.1 and AsyncAPI contracts live in the private companion repo `platf
 | DELETE | `/api/v1/control/incidents/{incident_id}` | clear incident |
 | GET | `/api/v1/stream` | WebSocket: snapshot first, then ordered deltas |
 
+The control endpoints need an access token of the service `auth` with the permission `sim.control`; everything else,
+the WebSocket included, is public. The token comes from the cookie `mrt3d_access`, and then the `Origin` of the call
+must be in `CORS_ALLOWED_ORIGINS`, or as `Authorization: Bearer …`, which wins. `AUTH_ISSUER` and `AUTH_JWKS_URL` name
+the service; with one of them empty every control answers 503 `auth_unavailable`. The api starts and serves without `auth`.
+
 Every REST request is ready to send in the [Bruno and Postman collections](https://github.com/mrt3d-sim/api-docs/tree/main/collections);
 the full reference with examples is the site in [api-docs](https://github.com/mrt3d-sim/api-docs) (`/reference/rest/`).
 
-Error map: 400 `invalid_request`, 404 `not_found`, 409 `replay_mode`, 422 = simulator reject reason (e.g. `unknown_facility`), 503 `broker_unavailable` / `state_unavailable`, 504 `simulator_timeout` after 2 s. Every non-2xx body is `ErrorBody{reason, message[, details][, correlation_id]}`.
+Error map: 400 `invalid_request`, 401 `unauthenticated` / `token_stale`, 403 `permission_denied` / `origin`, 404 `not_found`, 409 `replay_mode`, 422 = simulator reject reason (e.g. `unknown_facility`), 503 `broker_unavailable` / `state_unavailable` / `auth_unavailable`, 504 `simulator_timeout` after 2 s. Every non-2xx body is `ErrorBody{reason, message[, details][, correlation_id]}`.
 
-CORS (and the WebSocket handshake `Origin`) allow only `CORS_ALLOWED_ORIGINS` (default: the local web, dashboard, viewer and api-docs origins); `*` is rejected at startup.
+CORS (and the WebSocket handshake `Origin`) allow only `CORS_ALLOWED_ORIGINS` (default: the local web, dashboard, viewer and api-docs origins); `*` is rejected at startup. Credentials are allowed for those origins.
 
 `go run ./cmd/wsprobe --url ws://localhost:8080/api/v1/stream --n 10` is the pinned WebSocket client: it prints type and `seq` of the first N messages and fails if message 1 is not a snapshot or a delta `seq` does not increase.
 
@@ -78,7 +83,7 @@ CORS (and the WebSocket handshake `Origin`) allow only `CORS_ALLOWED_ORIGINS` (d
 3. **Periodic vs rebuild snapshots:** a rebuild snapshot (after `jump`, `reset`, `set_day_type`; same `seq` as the rebuild delta) always replaces the cache and is forwarded. Detection: the command ack carries the rebuild `seq` (`MarkRebuild`), or a delta changes `clock.seed`/`clock.day_type` or moves `sim_time` back. A periodic snapshot equal to the cache (ignoring `emitted_at`) is not forwarded; one that differs (drift) is.
 4. **Replay mode** paces by `emitted_at` / `--replay-speed`, stops cleanly at EOF, no looping in M1.3 (see Modes for the future sequence-safe loop).
 5. **Unknown facility id with a valid pattern** (e.g. `ESC-P9`) is forwarded; the simulator's reject maps to 422 `unknown_facility`. Pattern-invalid ids get 400.
-6. **Control check order:** replay mode → 409 before body validation, so `make demo-reset` in replay always prints `HTTP 409 replay_mode`.
+6. **Control check order:** replay mode → 409, then access (401, 403), then body validation (400), so `make demo-reset` in replay always prints `HTTP 409 replay_mode`.
 7. **Incident history:** incidents are persisted (`incident_events`) alongside alerts; only alerts are exposed (`GET /api/v1/alerts`), as the contract defines.
 8. **WebSocket slow client:** 1024-message send buffer per client; a full buffer closes that client (it resyncs) instead of blocking others.
 9. **`/readyz`:** live mode checks postgres, rabbitmq and snapshot; replay without DB reports `postgres: skipped`, `rabbitmq: skipped`.

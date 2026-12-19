@@ -4,14 +4,15 @@
 
 ## Purpose
 
-REST + WebSocket backend of the MRT Jakarta 3D station simulation. Consumes simulator events from RabbitMQ, caches the latest snapshot and applies deltas in memory, streams state to clients over WebSocket, serves reference data and alert history from PostgreSQL, and forwards demo controls to the simulator as request-reply commands (return 2xx only after `ack`, 4xx on `reject`, 504 after 2 s). It never owns live state (ADR 0005). Phase 1 scope: Bundaran HI.
+REST + WebSocket backend of the MRT Jakarta 3D station simulation. Consumes simulator events from RabbitMQ, caches the latest snapshot and applies deltas in memory, streams state to clients over WebSocket, serves reference data and alert history from PostgreSQL, and forwards demo controls of a signed-in person with `sim.control` to the simulator as request-reply commands (return 2xx only after `ack`, 4xx on `reject`, 504 after 2 s). It never owns live state (ADR 0005). Phase 1 scope: Bundaran HI.
 
 ## Stack
 
-- Go + Gin (the one main framework). Go is allowed only here and in `simulator`.
+- Go + Gin (the one main framework). Go in `simulator` and `api`; Rust in `cms` and `auth`.
 - PostgreSQL (reference data, alert/incident history; never live state), SQL migrations.
 - RabbitMQ client for events and request-reply commands.
 - oapi-codegen for server types generated from the OpenAPI contract (committed).
+- golang-jwt and keyfunc to check access tokens of `auth` with its published keys (ADR 0014).
 
 ## Commands
 
@@ -34,9 +35,10 @@ Full stack: `make up` from `../platform`.
 - Generate server types with oapi-codegen, commit them; CI fails on drift (NFR-15, API-12).
 - Events in: simulator delta each tick + snapshot every 5 s wall-clock (`seq` increasing). Commands out: request-reply with `reply_to` + `correlation_id`.
 - Standalone / mock mode: replay mode streams the shared NDJSON fixture (`../platform/contracts/fixtures/`, PLAT-06) as live state; control endpoints return 409 with a reason key (API-11, NFR-17).
+- Access (API-16): the `security` block of an operation names its permission; `internal/httpapi/auth.go` reads it from there. Token from the cookie `mrt3d_access` (then `Origin` must be in `CORS_ALLOWED_ORIGINS`) or as a bearer token, which wins. Everything without that block is public, the WebSocket too. `AUTH_ISSUER` or `AUTH_JWKS_URL` empty, or keys never fetched: 503 `auth_unavailable`; no switch opens the controls.
 - Endpoints (illustrative; contract is authoritative): `/api/v1/state`, `/api/v1/stations`, `/api/v1/stations/{id}/facilities`, `/api/v1/stations/{id}/timetable?day_type=`, `/api/v1/alerts?limit=`, control endpoints, WebSocket stream, `/healthz`, `/readyz`.
 
-Platform docs (private companion repo `platform`, members only): `docs/PRD.md`, `docs/ARCHITECTURE.md`, ADRs 0002, 0004, 0005, 0006, 0010 (`docs/decisions`).
+Platform docs (private companion repo `platform`, members only): `docs/PRD.md`, `docs/ARCHITECTURE.md`, ADRs 0002, 0004, 0005, 0006, 0010, 0014 (`docs/decisions`).
 
 ## Rules
 
@@ -68,5 +70,6 @@ Owned (PRD `API-*`):
 - API-13 CORS only for local web, dashboard, viewer, api-docs origins
 - API-14 station-scoped state/subscriptions (Phase 2)
 - API-15 line-level state and stream (Phase 3)
+- API-16 control endpoints need an access token with `sim.control`; everything else public
 
-Applicable NFRs: NFR-04 (mid-run join snapshot within 1 s), NFR-05 (snapshot cadence), NFR-07 (incident propagation <= 2 s), NFR-08 (control reply <= 1 s p95), NFR-12 (data provenance), NFR-13 (no credentials), NFR-14 (public, no hosting), NFR-15 (contract-first), NFR-17 (each repo runs standalone: replay mode), NFR-16 (one framework; Go only in simulator and api), NFR-18 (CI: lint, tests, check-secrets).
+Applicable NFRs: NFR-04 (mid-run join snapshot within 1 s), NFR-05 (snapshot cadence), NFR-07 (incident propagation <= 2 s), NFR-08 (control reply <= 1 s p95), NFR-12 (data provenance), NFR-13 (no credentials), NFR-14 (public, no hosting), NFR-15 (contract-first), NFR-17 (each repo runs standalone: replay mode), NFR-16 (one framework; Go in simulator and api, Rust in cms and auth), NFR-18 (CI: lint, tests, check-secrets).

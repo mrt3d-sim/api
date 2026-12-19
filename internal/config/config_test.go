@@ -36,6 +36,9 @@ func TestLoadConfig(t *testing.T) {
 				if c.PostgresDSN != "postgres://mrt3d@localhost:5432/mrt3d?sslmode=disable" || c.PostgresDSNSet {
 					t.Errorf("dsn = %q set=%v", c.PostgresDSN, c.PostgresDSNSet)
 				}
+				if c.AuthIssuer != "" || c.AuthJWKSURL != "" {
+					t.Errorf("auth = %q %q", c.AuthIssuer, c.AuthJWKSURL)
+				}
 				if c.ReplayFixture != "" || c.ReplaySpeed != 1 {
 					t.Errorf("replay = %q speed %v", c.ReplayFixture, c.ReplaySpeed)
 				}
@@ -47,6 +50,7 @@ func TestLoadConfig(t *testing.T) {
 				"API_PORT": "9090", "EVENTS_EXCHANGE": "x.events", "COMMAND_QUEUE": "x.cmd",
 				"CORS_ALLOWED_ORIGINS": " http://a:1 , http://b:2,", "AMQP_URL": "amqp://broker:5672/",
 				"POSTGRES_DSN": "postgres://u@db:5432/x", "REPLAY_FIXTURE": "/f.ndjson", "REPLAY_SPEED": "2.5",
+				"AUTH_ISSUER": "http://a:3", "AUTH_JWKS_URL": "http://a:3/jwks",
 			},
 			check: func(t *testing.T, c Config) {
 				if c.Port != 9090 || c.EventsExchange != "x.events" || c.CommandQueue != "x.cmd" {
@@ -57,6 +61,9 @@ func TestLoadConfig(t *testing.T) {
 				}
 				if c.AMQPURL != "amqp://broker:5672/" || c.PostgresDSN != "postgres://u@db:5432/x" || !c.PostgresDSNSet {
 					t.Errorf("amqp %q dsn %q set %v", c.AMQPURL, c.PostgresDSN, c.PostgresDSNSet)
+				}
+				if c.AuthIssuer != "http://a:3" || c.AuthJWKSURL != "http://a:3/jwks" {
+					t.Errorf("auth = %q %q", c.AuthIssuer, c.AuthJWKSURL)
 				}
 				if c.ReplayFixture != "/f.ndjson" || c.ReplaySpeed != 2.5 {
 					t.Errorf("replay = %q speed %v", c.ReplayFixture, c.ReplaySpeed)

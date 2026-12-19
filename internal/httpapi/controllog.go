@@ -29,7 +29,7 @@ var controlCommands = map[string]contracts.CommandName{
 }
 
 // logControl writes one line per control call, whatever the outcome (decision 201); never the
-// body or a parameter. It runs outside recovery and CORS, so it also sees what they answer.
+// body, a parameter or the access token; user is empty without a verified one. It runs outside recovery and CORS, so it also sees what they answer.
 func logControl(log *slog.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !strings.HasPrefix(c.FullPath(), controlPrefix) {
@@ -39,10 +39,10 @@ func logControl(log *slog.Logger) gin.HandlerFunc {
 		c.Next()
 		result := c.GetString(resultKey)
 		if result == "" {
-			// Answered without a reason key: an origin refused by CORS.
+			// Answered without a reason key.
 			result = "http_" + strconv.Itoa(c.Writer.Status())
 		}
 		log.InfoContext(c.Request.Context(), "control call", "command", string(controlCommands[c.FullPath()]),
-			"result", result, "duration_ms", time.Since(start).Milliseconds())
+			"result", result, "user", c.GetString(userKey), "duration_ms", time.Since(start).Milliseconds())
 	}
 }

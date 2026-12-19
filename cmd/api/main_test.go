@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	amqp "github.com/rabbitmq/amqp091-go"
 
+	"github.com/mrt3d-sim/api/internal/auth/authtest"
 	"github.com/mrt3d-sim/api/internal/config"
 	"github.com/mrt3d-sim/api/internal/contracts"
 	"github.com/mrt3d-sim/api/internal/contracttest"
@@ -32,6 +33,8 @@ import (
 )
 
 const testOrigin = "http://localhost:5173"
+
+var signer = authtest.New()
 
 func freePort(t *testing.T) int {
 	t.Helper()
@@ -458,6 +461,7 @@ func TestLiveModeReadyz(t *testing.T) {
 	cfg := loadConfig(t, nil, map[string]string{
 		"POSTGRES_DSN": isolatedDSN(t, dsn), "AMQP_URL": amqpURL,
 		"EVENTS_EXCHANGE": exchange, "COMMAND_QUEUE": queue,
+		"AUTH_ISSUER": authtest.Issuer, "AUTH_JWKS_URL": signer.JWKSURL,
 	})
 	in := start(t, cfg)
 
@@ -494,5 +498,27 @@ func TestLiveModeReadyz(t *testing.T) {
 	if code != http.StatusOK || r.Checks.Postgres != contracts.ReadinessCheckOk ||
 		r.Checks.Rabbitmq != contracts.ReadinessCheckOk || r.Checks.Snapshot != contracts.ReadinessCheckOk {
 		t.Fatalf("readyz after snapshot = %d %+v", code, r)
+	}
+	// Nobody answers the command queue: a token that counts gets 504.
+	token := signer.Sign(4, "sim.control")
+	pause := func() (int, contracts.ReasonKey) {
+		req, err := http.NewRequest(http.MethodPost, in.base+"/api/v1/control/pause", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		var eb contracts.ErrorBody
+		if err := json.NewDecoder(resp.Body).Decode(&eb); err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode, eb.Reason
+	}
+	if code, reason := pause(); code != http.StatusGatewayTimeout {
+		t.Fatalf("pause = %d %s, want 504", code, reason)
 	}
 }
