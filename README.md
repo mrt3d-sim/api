@@ -7,11 +7,11 @@ Go + Gin backend of MRT3D Sim: it turns the simulator's event stream into a REST
 
 ![MRT3D Sim — simulated Bundaran HI station, 3D view](https://raw.githubusercontent.com/mrt3d-sim/viewer/main/docs/media/demo-light.gif)
 
-Simulation recording
+*Simulation recording: a train arrives, an escalator goes out of service, and the dashboard alert leads to it in 3D.*
 
 ## What it is
 
-MRT3D Sim is a concept demo of a 3D digital twin of an MRT Jakarta station (Bundaran HI).
+MRT3D Sim is a concept demo of a 3D simulation of an MRT Jakarta station (Bundaran HI).
 This repo is the server between the simulator and the screens. It keeps the latest simulated station
 state in memory and streams it over WebSocket (a full snapshot first, then ordered changes), so the 3D
 viewer and the 2D dashboard always agree. It also serves reference data (stations, facilities,
