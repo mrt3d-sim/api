@@ -62,6 +62,9 @@ The OpenAPI 3.1 and AsyncAPI contracts live in the private companion repo `platf
 | DELETE | `/api/v1/control/incidents/{incident_id}` | clear incident |
 | GET | `/api/v1/stream` | WebSocket: snapshot first, then ordered deltas |
 
+Every REST request is ready to send in the [Bruno and Postman collections](https://github.com/mrt3d-sim/api-docs/tree/main/collections);
+the full reference with examples is the site in [api-docs](https://github.com/mrt3d-sim/api-docs) (`/reference/rest/`).
+
 Error map: 400 `invalid_request`, 404 `not_found`, 409 `replay_mode`, 422 = simulator reject reason (e.g. `unknown_facility`), 503 `broker_unavailable` / `state_unavailable`, 504 `simulator_timeout` after 2 s. Every non-2xx body is `ErrorBody{reason, message[, details][, correlation_id]}`.
 
 CORS (and the WebSocket handshake `Origin`) allow only `CORS_ALLOWED_ORIGINS` (default: the local web, dashboard, viewer and api-docs origins); `*` is rejected at startup.
