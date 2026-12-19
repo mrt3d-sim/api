@@ -160,14 +160,14 @@ func (r *Recorder) flush(parent context.Context) {
 	defer cancel()
 	if len(r.alerts) > 0 {
 		if err := r.repo.RecordAlertEvents(ctx, r.alerts); err != nil {
-			r.log.Warn("record alert events failed, will retry", "pending", len(r.alerts), "error", err)
+			r.log.Warn("record alert events failed, will retry", "pending", len(r.alerts), "err", err)
 		} else {
 			r.alerts = nil
 		}
 	}
 	if len(r.incidents) > 0 {
 		if err := r.repo.RecordIncidentEvents(ctx, r.incidents); err != nil {
-			r.log.Warn("record incident events failed, will retry", "pending", len(r.incidents), "error", err)
+			r.log.Warn("record incident events failed, will retry", "pending", len(r.incidents), "err", err)
 		} else {
 			r.incidents = nil
 		}

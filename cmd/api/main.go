@@ -27,6 +27,7 @@ import (
 	"github.com/mrt3d-sim/api/internal/events"
 	"github.com/mrt3d-sim/api/internal/history"
 	"github.com/mrt3d-sim/api/internal/httpapi"
+	"github.com/mrt3d-sim/api/internal/logging"
 	"github.com/mrt3d-sim/api/internal/refdata"
 	"github.com/mrt3d-sim/api/internal/replay"
 	"github.com/mrt3d-sim/api/internal/state"
@@ -42,10 +43,10 @@ const (
 )
 
 func main() {
-	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	log := logging.New(os.Stdout)
 	cfg, err := config.Load(os.Args[1:], os.Getenv)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "api: %v\n", err)
+		log.Error("invalid configuration", "err", err)
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -199,6 +200,7 @@ func serve(ctx context.Context, port int, h http.Handler, fatal <-chan error, lo
 	defer cancelBase()
 	srv := &http.Server{
 		Handler:           h,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelError),
 		ReadHeaderTimeout: readHeaderTimeout,
 		BaseContext:       func(net.Listener) context.Context { return baseCtx },
 	}
