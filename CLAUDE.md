@@ -36,7 +36,7 @@ Full stack: `make up` from `../platform`.
 - Standalone / mock mode: replay mode streams the shared NDJSON fixture (`../platform/contracts/fixtures/`, PLAT-06) as live state; control endpoints return 409 with a reason key (API-11, NFR-17).
 - Endpoints (illustrative; contract is authoritative): `/api/v1/state`, `/api/v1/stations`, `/api/v1/stations/{id}/facilities`, `/api/v1/stations/{id}/timetable?day_type=`, `/api/v1/alerts?limit=`, control endpoints, WebSocket stream, `/healthz`, `/readyz`.
 
-Platform docs (private companion repo `platform`, members only): [PRD](../platform/docs/PRD.md), [ARCHITECTURE](../platform/docs/ARCHITECTURE.md), [ADR 0002](../platform/docs/decisions/0002-server-side-simulation.md), [ADR 0004](../platform/docs/decisions/0004-rabbitmq-command-event-path.md), [ADR 0005](../platform/docs/decisions/0005-snapshot-ownership.md), [ADR 0006](../platform/docs/decisions/0006-sibling-clone-orchestration.md), [ADR 0010](../platform/docs/decisions/0010-contracts-in-platform.md).
+Platform docs (private companion repo `platform`, members only): `docs/PRD.md`, `docs/ARCHITECTURE.md`, ADRs 0002, 0004, 0005, 0006, 0010 (`docs/decisions`).
 
 ## Rules
 
