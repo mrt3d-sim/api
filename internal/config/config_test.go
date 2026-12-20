@@ -10,6 +10,40 @@ func env(m map[string]string) func(string) string {
 	return func(k string) string { return m[k] }
 }
 
+func TestLoadOrigins(t *testing.T) {
+	for _, key := range []string{"CORS_ALLOWED_ORIGINS", "CONTROL_ALLOWED_ORIGINS"} {
+		for origin, ok := range map[string]bool{
+			"http://localhost:5173": true, "https://sim.example.org": true, "http://127.0.0.1:80": true, "http://a": true,
+			"*": false, "http://*": false, "http://*.example.org": false, "http://[a-z]": false, "null": false,
+			"localhost:5173": false, "http://": false, "ftp://a": false, "HTTP://a": false, "http://A.example": false,
+			"http://a/": false, "http://a/x": false, "http://a?x": false, "http://u@a": false, "http://a:": false,
+			"http://a:x": false, "http://a:123456": false, "http://a b": false, "http://a\nb": false,
+		} {
+			_, err := Load([]string{"--replay", "f.ndjson"}, env(map[string]string{key: "http://b:1," + origin}))
+			if (err == nil) != ok || err != nil && !strings.Contains(err.Error(), key) {
+				t.Errorf("%s=%q: %v, want ok=%v", key, origin, err, ok)
+			}
+		}
+	}
+}
+
+func TestLoadKeyAddress(t *testing.T) {
+	for address, ok := range map[string]bool{
+		"": true, "https://auth.example.org/jwks.json": true, "http://auth:8083/jwks.json": true,
+		"http://localhost:8083/jwks.json": true, "http://127.0.0.1:8083/": true, "http://[::1]:8083/": true,
+		"http://[fd00::1]/":                 true,
+		"http://auth.example.org/jwks.json": false, "http://8.8.8.8/": false, "http://[2001:db8::1]/": false,
+		"http://172.32.0.1/": false, "http://134744072/": false, "http://0x08080808/": false, "http://localhost.example.org/": false,
+		"http:///jwks.json": false, "https:///jwks.json": false, "auth:8083/jwks.json": false, "/jwks.json": false,
+		"file:///jwks.json": false, "ftp://auth/": false, "http://auth:8083:1/": false,
+	} {
+		_, err := Load([]string{"--replay", "f.ndjson"}, env(map[string]string{"AUTH_JWKS_URL": address}))
+		if (err == nil) != ok || err != nil && !strings.Contains(err.Error(), "AUTH_JWKS_URL") {
+			t.Errorf("%q: %v, want ok=%v", address, err, ok)
+		}
+	}
+}
+
 func TestLoadConfig(t *testing.T) {
 	defaultOrigins := []string{
 		"http://localhost:4321", "http://localhost:4322", "http://localhost:5173", "http://localhost:5174",

@@ -65,14 +65,14 @@ The OpenAPI 3.1 and AsyncAPI contracts live in the private companion repo `platf
 The control endpoints need an access token of the service `auth` with the permission `sim.control`; everything else,
 the WebSocket included, is public. The token comes from the cookie `mrt3d_access`, and then the `Origin` of the call
 must be in `CONTROL_ALLOWED_ORIGINS` (default: dashboard and viewer), or as `Authorization: Bearer …`, which wins. `AUTH_ISSUER` and `AUTH_JWKS_URL` name
-the service; with one of them empty every control answers 503 `auth_unavailable`. The api starts and serves without `auth`.
+the service (the keys come over https, or over http only from `localhost`, a private address or a name without a dot); with one of them empty every control answers 503 `auth_unavailable`. The api starts and serves without `auth`.
 
 Every REST request is ready to send in the [Bruno and Postman collections](https://github.com/mrt3d-sim/api-docs/tree/main/collections);
 the full reference with examples is the site in [api-docs](https://github.com/mrt3d-sim/api-docs) (`/reference/rest/`).
 
 Error map: 400 `invalid_request`, 401 `unauthenticated` / `token_stale`, 403 `permission_denied` / `origin`, 404 `not_found`, 409 `replay_mode`, 422 = simulator reject reason (e.g. `unknown_facility`), 429 `rate_limited` (more than 20 controls of one account at once, then 5 a second; the command is not sent), 503 `broker_unavailable` / `state_unavailable` / `auth_unavailable`, 504 `simulator_timeout` after 2 s. Every non-2xx body is `ErrorBody{reason, message[, details][, correlation_id]}`.
 
-CORS (and the WebSocket handshake `Origin`) allow only `CORS_ALLOWED_ORIGINS` (default: the local web, dashboard, viewer and api-docs origins); `*` is rejected at startup. Credentials are allowed for those origins. An origin that is not in `CONTROL_ALLOWED_ORIGINS` too
+CORS (and the WebSocket handshake `Origin`) allow only `CORS_ALLOWED_ORIGINS` (default: the local web, dashboard, viewer and api-docs origins); each is `scheme://host[:port]` in lower case, anything else (`*` too) is refused at startup. Credentials are allowed for those origins. An origin that is not in `CONTROL_ALLOWED_ORIGINS` too
 can read everything, but its control calls with the cookie get 403 `origin`. The preflight still passes: it does not say whether a cookie or a bearer token follows.
 
 `go run ./cmd/wsprobe --url ws://localhost:8080/api/v1/stream --n 10` is the pinned WebSocket client: it prints type and `seq` of the first N messages and fails if message 1 is not a snapshot or a delta `seq` does not increase.

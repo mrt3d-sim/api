@@ -2,10 +2,14 @@
 package config
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"math"
+	"net/netip"
+	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -97,6 +101,10 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	}
 	c.ReplaySpeed = speed
 
+	if c.AuthJWKSURL != "" && !safeKeyAddress(c.AuthJWKSURL) {
+		return Config{}, errors.New("config: invalid AUTH_JWKS_URL: want https, or http to a private host (localhost, a private address or a name without a dot)")
+	}
+
 	if c.AllowedOrigins, err = origins(getenv, "CORS_ALLOWED_ORIGINS", DefaultOrigins); err != nil {
 		return Config{}, err
 	}
@@ -106,16 +114,36 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	return c, nil
 }
 
+// originForm also keeps out the wildcards that the WebSocket handshake would follow.
+var originForm = regexp.MustCompile(`^https?://[a-z0-9.-]+(:[0-9]{1,5})?$`)
+
 func origins(getenv func(string) string, key, def string) ([]string, error) {
 	var list []string
 	for _, o := range strings.Split(envOr(getenv, key, def), ",") {
 		if o = strings.TrimSpace(o); o == "" {
 			continue
 		}
-		if o == "*" {
-			return nil, fmt.Errorf(`config: %s must list origins; "*" is not allowed`, key)
+		if !originForm.MatchString(o) {
+			return nil, fmt.Errorf("config: invalid %s entry %q: want scheme://host[:port] in lower case, no path, no wildcard", key, o)
 		}
 		list = append(list, o)
 	}
 	return list, nil
+}
+
+// singleLabel starts with a letter: some resolvers read a bare number as an IPv4 address.
+var singleLabel = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]*$`)
+
+// safeKeyAddress reports whether nobody between here and raw can answer with keys of their own.
+func safeKeyAddress(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return false
+	}
+	if u.Scheme == "https" {
+		return true
+	}
+	ip, err := netip.ParseAddr(u.Hostname())
+	private := err == nil && (ip.Unmap().IsLoopback() || ip.Unmap().IsPrivate())
+	return u.Scheme == "http" && (private || singleLabel.MatchString(u.Hostname()))
 }
