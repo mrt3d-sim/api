@@ -8,7 +8,7 @@ General machine setup (Homebrew, Docker, gh, etc.): `docs/SETUP-MACBOOK.md` in t
 
 ## 1. Prerequisites
 
-1. Clone this repo: `gh repo clone mrt3d-sim/api` (recommended folder `~/code/mrt3d-sim/`; any folder works). Optional, members only: clone the private companion repo `platform` next to it (contracts, shared fixtures, compose stack, check-secrets), and `simulator` for the full stack. Every step below that uses `../platform` needs it.
+1. Clone this repo: `git clone https://github.com/mrt3d-sim/api` (recommended folder `~/code/mrt3d-sim/`; any folder works). Optional, members only: clone the private companion repo `platform` next to it (contracts, shared fixtures, compose stack, check-secrets), and `simulator` for the full stack. Every step below that uses `../platform` needs it.
 2. Go 1.27.5 (`go.mod` says `go 1.27` with `toolchain go1.27.5`; the Dockerfile pins `golang:1.27.5`): `brew install go`.
 3. golangci-lint v2: `brew install golangci-lint`.
 4. oapi-codegen is pinned (`v2.8.2`) through the `tool` directive in `go.mod`; do not install it separately. Run it as `go tool oapi-codegen` (via `go generate ./...` or `bash scripts/gen-contracts.sh`).
@@ -61,7 +61,7 @@ go run ./cmd/wsprobe --url ws://localhost:8080/api/v1/stream --n 10
 gofmt -l .                              # must print nothing
 go vet ./...
 golangci-lint run
-bash scripts/check-contracts-drift.sh   # regenerates types, fails on drift
+bash scripts/check-contracts-drift.sh   # regenerates types, fails on drift (needs `../platform`)
 go test -race ./...                     # unit tests; infra tests skip
 ```
 
