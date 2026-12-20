@@ -165,4 +165,7 @@ one minute (`--timeout`) for N messages, so use a large `--n` only while the str
 ## Licence
 
 Code: MIT ([LICENSE](LICENSE)). Docs: CC BY 4.0 ([LICENSE-docs](LICENSE-docs)). Third-party Go
-modules keep their own licences (see `go.mod`). Public repo; no deploy, no hosting.
+modules keep their own licences (see `go.mod`).
+
+Public repo. The service can be hosted: CI publishes the image of each green commit on `main` as `ghcr.io/mrt3d-sim/api`
+(linux/amd64, tags `main` and the full commit SHA).
