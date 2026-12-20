@@ -222,7 +222,7 @@ func serve(ctx context.Context, port int, h http.Handler, fatal <-chan error, lo
 	}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
-	log.Info("api listening", "port", port)
+	log.Info("api listening", "port", ln.Addr().(*net.TCPAddr).Port)
 
 	var runErr error
 	select {

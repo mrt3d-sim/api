@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -36,23 +35,28 @@ const testOrigin = "http://localhost:5173"
 
 var signer = authtest.New()
 
-func freePort(t *testing.T) int {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = l.Close() }()
-	return l.Addr().(*net.TCPAddr).Port
-}
-
+// loadConfig lets the system choose the port, so that no other process can take it first; portLog tells it.
 func loadConfig(t *testing.T, args []string, env map[string]string) config.Config {
 	t.Helper()
-	cfg, err := config.Load(append(args, "--port", fmt.Sprint(freePort(t))), func(k string) string { return env[k] })
+	cfg, err := config.Load(args, func(k string) string { return env[k] })
 	if err != nil {
 		t.Fatal(err)
 	}
+	cfg.Port = 0
 	return cfg
+}
+
+// portLog returns a logger that keeps only the port of the line "api listening".
+func portLog() (*slog.Logger, <-chan int64) {
+	port := make(chan int64, 1)
+	return slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{
+		ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+			if a.Key == "port" {
+				port <- a.Value.Int64()
+			}
+			return a
+		},
+	})), port
 }
 
 type instance struct {
@@ -62,36 +66,26 @@ type instance struct {
 	err    error
 }
 
-// start runs the api until the test ends and waits until /healthz answers.
+// start runs the api until the test ends and waits until it listens.
 func start(t *testing.T, cfg config.Config) *instance {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	in := &instance{base: fmt.Sprintf("http://127.0.0.1:%d", cfg.Port), cancel: cancel, done: make(chan struct{})}
-	log := slog.New(slog.DiscardHandler)
+	in := &instance{cancel: cancel, done: make(chan struct{})}
+	log, port := portLog()
 	go func() {
 		defer close(in.done)
 		in.err = run(ctx, cfg, log)
 	}()
 	t.Cleanup(func() { in.stop(t) })
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		resp, err := http.Get(in.base + "/healthz")
-		if err == nil {
-			_ = resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				return in
-			}
-		}
-		select {
-		case <-in.done:
-			t.Fatalf("run exited early: %v", in.err)
-		default:
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("api did not start: %v", err)
-		}
-		time.Sleep(20 * time.Millisecond)
+	select {
+	case p := <-port:
+		in.base = fmt.Sprintf("http://127.0.0.1:%d", p)
+	case <-in.done:
+		t.Fatalf("run exited early: %v", in.err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("api did not start")
 	}
+	return in
 }
 
 func (in *instance) stop(t *testing.T) {
