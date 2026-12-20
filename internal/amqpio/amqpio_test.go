@@ -255,13 +255,17 @@ func waitHealthy(t *testing.T, c *Conn, want bool, d time.Duration) {
 }
 
 func TestReconnectAfterBrokerRestart(t *testing.T) {
-	if os.Getenv("API_TEST_BROKER_RESTART") != "1" {
+	container := os.Getenv("API_TEST_BROKER_RESTART")
+	if container == "" {
 		t.Skip("API_TEST_BROKER_RESTART not set")
+	}
+	if container == "1" { // the old switch; docker would take it as the start of an id
+		t.Fatal("API_TEST_BROKER_RESTART names the container of API_TEST_AMQP_URL")
 	}
 	h := start(t)
 	lines := fixtureLines(t)
 
-	out, err := exec.Command("docker", "compose", "-f", "../../../platform/docker-compose.yml", "restart", "rabbitmq").CombinedOutput()
+	out, err := exec.Command("docker", "restart", container).CombinedOutput()
 	if err != nil {
 		t.Fatalf("restart: %v\n%s", err, out)
 	}

@@ -451,6 +451,12 @@ func TestLiveModeReadyz(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Publishing to an exchange that the api has not declared yet closes the channel (504 on the next publish).
+	for _, name := range []string{exchange, userEventsExchange} {
+		if err := pub.ExchangeDeclare(name, "topic", true, false, false, false, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
 	t.Cleanup(func() {
 		_, _ = pub.QueueDelete(queue, false, false, false)
 		_ = pub.ExchangeDelete(exchange, false, false)
