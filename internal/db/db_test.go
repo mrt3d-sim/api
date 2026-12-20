@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"testing"
 	"time"
@@ -202,5 +203,79 @@ func TestReseedKeepsHistory(t *testing.T) {
 	}
 	if n := count(t, pool, "SELECT count(*) FROM incident_events WHERE payload->>'facility_id' = 'ESC-P3'"); n != 1 {
 		t.Fatalf("incident events on ESC-P3 = %d, want 1", n)
+	}
+}
+
+// TestRestrictedRole (PLAT-14): a role that owns one schema and has no other right migrates, seeds and records, in an
+// empty schema and in one that got its tables with ALTER TABLE ... SET SCHEMA.
+func TestRestrictedRole(t *testing.T) {
+	ctx := context.Background()
+	seed, err := refdata.LoadSeed()
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := func(t *testing.T, pool *pgxpool.Pool, id string) {
+		t.Helper()
+		if err := NewRepo(pool).RecordAlertEvents(ctx, []refdata.AlertEventRecord{{Kind: "raised", RecordedAt: time.Now(),
+			Alert: contracts.Alert{Id: id, RaisedAt: "08:00:00"}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, moved := range []bool{false, true} {
+		t.Run(fmt.Sprintf("moved=%v", moved), func(t *testing.T) {
+			admin := newPool(t)
+			want := 1
+			if moved {
+				if err := Migrate(ctx, admin); err != nil {
+					t.Fatal(err)
+				}
+				record(t, admin, "before")
+				want = 2
+			}
+			var role string
+			if err := admin.QueryRow(ctx, "SELECT current_schema() || '_role'").Scan(&role); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := admin.Exec(ctx, fmt.Sprintf("CREATE ROLE %[1]s; CREATE SCHEMA %[1]s AUTHORIZATION %[1]s", role)); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				_, _ = admin.Exec(ctx, fmt.Sprintf("DROP SCHEMA %[1]s CASCADE; DROP ROLE %[1]s", role))
+			})
+			if _, err := admin.Exec(ctx, fmt.Sprintf(`DO $$ DECLARE t text; BEGIN
+				FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = current_schema() LOOP
+					EXECUTE format('ALTER TABLE %%I SET SCHEMA %[1]s', t);
+					EXECUTE format('ALTER TABLE %[1]s.%%I OWNER TO %[1]s', t);
+				END LOOP; END $$`, role)); err != nil {
+				t.Fatal(err)
+			}
+
+			cfg := admin.Config()
+			cfg.ConnConfig.RuntimeParams["search_path"] = role
+			cfg.ConnConfig.RuntimeParams["role"] = role
+			pool, err := openConfig(ctx, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(pool.Close)
+			if _, err := pool.Exec(ctx, "CREATE SCHEMA "+role+"_x"); err == nil {
+				t.Fatal("the role may create a schema")
+			}
+			for range 2 { // a second start changes nothing
+				if err := Migrate(ctx, pool); err != nil {
+					t.Fatal(err)
+				}
+				if err := SeedReference(ctx, pool, seed); err != nil {
+					t.Fatal(err)
+				}
+			}
+			record(t, pool, "after")
+			if n := count(t, pool, "SELECT count(*) FROM alert_events"); n != want {
+				t.Errorf("%d alert events, want %d", n, want)
+			}
+			if n := count(t, pool, "SELECT count(*) FROM facilities"); n != 20 {
+				t.Errorf("%d facilities, want 20", n)
+			}
+		})
 	}
 }
