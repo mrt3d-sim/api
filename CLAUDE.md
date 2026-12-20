@@ -4,7 +4,7 @@
 
 ## Purpose
 
-REST + WebSocket backend of the MRT Jakarta 3D station simulation. Consumes simulator events from RabbitMQ, caches the latest snapshot and applies deltas in memory, streams state to clients over WebSocket, serves reference data and alert history from PostgreSQL, and forwards demo controls of a signed-in person with `sim.control` to the simulator as request-reply commands (return 2xx only after `ack`, 4xx on `reject`, 504 after 2 s). It never owns live state (ADR 0005). Phase 1 scope: Bundaran HI.
+REST + WebSocket backend of a 3D simulation of an MRT Jakarta station. Consumes simulator events from RabbitMQ, caches the latest snapshot and applies deltas in memory, streams state to clients over WebSocket, serves reference data and alert history from PostgreSQL, and forwards demo controls of a signed-in person with `sim.control` to the simulator as request-reply commands (return 2xx only after `ack`, 4xx on `reject`, 504 after 2 s). It never owns live state (ADR 0005). Phase 1 scope: Bundaran HI.
 
 ## Stack
 
