@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -170,6 +171,29 @@ func TestControlAccess(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+type unreadable struct{ t *testing.T }
+
+func (u unreadable) Read([]byte) (int, error) {
+	u.t.Error("body read")
+	return 0, io.EOF
+}
+
+// TestRefusedBeforeBody: nobody without access makes the api read a body.
+func TestRefusedBeforeBody(t *testing.T) {
+	for name, token := range map[string]string{"no token": "", "no permission": signer.Sign(1)} {
+		t.Run(name, func(t *testing.T) {
+			req := httptest.NewRequest("POST", "http://api.test/api/v1/control/speed", unreadable{t})
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer "+token)
+			w := httptest.NewRecorder()
+			authRouter(t, signer.Verifier(), ackAll()).ServeHTTP(w, req)
+			if w.Code != http.StatusUnauthorized && w.Code != http.StatusForbidden {
+				t.Fatalf("status %d", w.Code)
+			}
+		})
 	}
 }
 

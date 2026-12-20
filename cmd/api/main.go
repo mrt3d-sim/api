@@ -35,12 +35,15 @@ import (
 )
 
 const (
-	shutdownTimeout   = 5 * time.Second
-	readHeaderTimeout = 5 * time.Second
-	checkTimeout      = 2 * time.Second
-	dbStartTimeout    = 30 * time.Second
-	gapWarnAfter      = 5 * time.Second
-	gapWatchInterval  = time.Second
+	shutdownTimeout = 5 * time.Second
+	// readTimeout covers headers and body; net/http lifts it when the body is read and for the WebSocket.
+	readTimeout = 5 * time.Second
+	// idleTimeout is for keep-alive; without it readTimeout would count there too.
+	idleTimeout      = 2 * time.Minute
+	checkTimeout     = 2 * time.Second
+	dbStartTimeout   = 30 * time.Second
+	gapWarnAfter     = 5 * time.Second
+	gapWatchInterval = time.Second
 	// userEventsExchange is fixed by the contract of auth.
 	userEventsExchange = "mrt3d.auth"
 )
@@ -215,10 +218,11 @@ func serve(ctx context.Context, port int, h http.Handler, fatal <-chan error, lo
 	baseCtx, cancelBase := context.WithCancel(context.Background())
 	defer cancelBase()
 	srv := &http.Server{
-		Handler:           h,
-		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelError),
-		ReadHeaderTimeout: readHeaderTimeout,
-		BaseContext:       func(net.Listener) context.Context { return baseCtx },
+		Handler:     h,
+		ErrorLog:    slog.NewLogLogger(log.Handler(), slog.LevelError),
+		ReadTimeout: readTimeout,
+		IdleTimeout: idleTimeout,
+		BaseContext: func(net.Listener) context.Context { return baseCtx },
 	}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()

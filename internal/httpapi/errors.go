@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 
@@ -63,9 +64,6 @@ func multiErrorHandler(me openapi3.MultiError) error {
 }
 
 func validatorErrorHandler(c *gin.Context, msg string, status int) {
-	if c.IsAborted() { // authenticate has answered
-		return
-	}
 	if status == http.StatusNotFound {
 		writeError(c, http.StatusNotFound, contracts.ReasonKeyNotFound, "route not found")
 		return
@@ -91,6 +89,9 @@ func errorDetails(err error) []contracts.ErrorDetail {
 	var tooBig *http.MaxBytesError
 	if errors.As(err, &tooBig) {
 		return []contracts.ErrorDetail{{Path: "", Reason: "maxBytes"}}
+	}
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		return []contracts.ErrorDetail{{Path: "", Reason: "timeout"}}
 	}
 	var re *openapi3filter.RequestError
 	if !errors.As(err, &re) {

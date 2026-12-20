@@ -74,7 +74,8 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 		MaxAge:           12 * time.Hour,
 		// Asked only about an origin that is not listed: never allows it, gives the 403 its body.
 		AllowOriginWithContextFunc: func(c *gin.Context, _ string) bool {
-			return refuse(c, http.StatusForbidden, contracts.ReasonKeyOrigin, "this origin is not allowed") == nil
+			writeError(c, http.StatusForbidden, contracts.ReasonKeyOrigin, "this origin is not allowed")
+			return false
 		},
 	}
 	if err := corsCfg.Validate(); err != nil {
@@ -89,7 +90,7 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 	validator := ginmw.OapiRequestValidatorWithOptions(spec, &ginmw.Options{
 		Options: openapi3filter.Options{
 			MultiError:         true,
-			AuthenticationFunc: authenticate(d.Auth, d.AllowedOrigins),
+			AuthenticationFunc: authenticated,
 		},
 		ErrorHandler:      validatorErrorHandler,
 		MultiErrorHandler: multiErrorHandler,
@@ -111,7 +112,8 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 		writeError(c, http.StatusNotFound, contracts.ReasonKeyNotFound, "route not found")
 	})
 
-	api := r.Group("", replayGuard(d.Control), limitBody(maxBodyBytes), validator)
+	api := r.Group("", replayGuard(d.Control), limitBody(maxBodyBytes),
+		authenticate(spec, d.Auth, d.AllowedOrigins), validator)
 	contracts.RegisterHandlersWithOptions(api, s, contracts.GinServerOptions{ErrorHandler: bindErrorHandler})
 	r.GET("/api/v1/stream", s.stream)
 	return r, nil

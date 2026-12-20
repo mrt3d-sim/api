@@ -787,6 +787,7 @@ func TestRouterHardening(t *testing.T) {
 	t.Run("oversize chunked body", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "http://api.test/api/v1/control/speed", strings.NewReader(big))
 		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+signer.Sign(1, "sim.control"))
 		req.ContentLength = -1
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)

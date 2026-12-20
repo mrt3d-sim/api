@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -10,12 +11,14 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,6 +31,8 @@ import (
 	"github.com/mrt3d-sim/api/internal/contracts"
 	"github.com/mrt3d-sim/api/internal/contracttest"
 	"github.com/mrt3d-sim/api/internal/events"
+	"github.com/mrt3d-sim/api/internal/httpapi"
+	"github.com/mrt3d-sim/api/internal/refdata"
 	"github.com/mrt3d-sim/api/internal/state"
 )
 
@@ -523,5 +528,141 @@ func TestLiveModeReadyz(t *testing.T) {
 		}
 		_, reason := pause()
 		return reason == contracts.ReasonKeyTokenStale
+	})
+}
+
+// slowControl acks every command, later than a request body may take.
+type slowControl struct{ sent atomic.Int64 }
+
+func (s *slowControl) Send(ctx context.Context, _ contracts.Command) (contracts.CommandAck, error) {
+	s.sent.Add(1)
+	select {
+	case <-ctx.Done():
+		return contracts.CommandAck{}, ctx.Err()
+	case <-time.After(readTimeout + time.Second):
+		return contracts.CommandAck{}, nil
+	}
+}
+
+// TestSlowClients (API-07): a client that sends one byte of its body and waits loses the connection after
+// readTimeout, with or without a token; an idle connection, a slow simulator and the stream are not affected.
+func TestSlowClients(t *testing.T) {
+	store := state.NewStore()
+	store.Apply(miniEvents(t)[0])
+	seed, err := refdata.LoadSeed()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctrl := &slowControl{}
+	router, err := httpapi.NewRouter(httpapi.Deps{
+		Store: store, Repo: refdata.NewMemory(seed), Control: ctrl, Auth: signer.Verifier(), AllowedOrigins: []string{testOrigin},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	log, port := portLog()
+	done := make(chan error, 1)
+	go func() { done <- serve(ctx, 0, router, nil, log) }()
+	var addr string
+	select {
+	case p := <-port:
+		addr = fmt.Sprintf("127.0.0.1:%d", p)
+	case err := <-done:
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
+
+	dial := func(t *testing.T) (net.Conn, *bufio.Reader) {
+		t.Helper()
+		conn, err := net.Dial("tcp", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		_ = conn.SetDeadline(time.Now().Add(2*readTimeout + 5*time.Second))
+		return conn, bufio.NewReader(conn)
+	}
+	send := func(t *testing.T, conn net.Conn, r *bufio.Reader, request string) (int, string) {
+		t.Helper()
+		if _, err := io.WriteString(conn, request); err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.ReadResponse(r, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode, string(body)
+	}
+	const host = " HTTP/1.1\r\nHost: api.test\r\n"
+	token := "Authorization: Bearer " + signer.Sign(1, "sim.control") + "\r\n"
+	const oneByte = "Content-Type: application/json\r\nContent-Length: 17\r\n\r\n{"
+
+	for _, tc := range []struct {
+		name, request string
+		code          int
+		body          string
+	}{
+		{"control with a token", "POST /api/v1/control/speed" + host + token + oneByte, 400, `"reason":"timeout"`},
+		{"control without a token", "POST /api/v1/control/speed" + host + oneByte, 401, "unauthenticated"},
+		{"public endpoint", "GET /healthz" + host + oneByte, 200, "ok"},
+		{"unknown route", "POST /nope" + host + oneByte, 404, "not_found"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			conn, r := dial(t)
+			start := time.Now()
+			code, body := send(t, conn, r, tc.request)
+			if code != tc.code || !strings.Contains(body, tc.body) {
+				t.Errorf("%d %s, want %d with %s", code, body, tc.code, tc.body)
+			}
+			if _, err := r.ReadByte(); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+				t.Errorf("connection still open: %v", err)
+			}
+			if d := time.Since(start); d > readTimeout+3*time.Second {
+				t.Errorf("closed after %v", d)
+			}
+			if n := ctrl.sent.Load(); n > 1 { // the one of "slow simulator"
+				t.Errorf("%d commands sent", n)
+			}
+		})
+	}
+	t.Run("slow simulator", func(t *testing.T) {
+		t.Parallel()
+		conn, r := dial(t)
+		if code, body := send(t, conn, r, "POST /api/v1/control/speed"+host+token+oneByte+`"multiplier":5}`+" "); code != 200 {
+			t.Fatalf("%d %s", code, body)
+		}
+	})
+	t.Run("idle connection", func(t *testing.T) {
+		t.Parallel()
+		conn, r := dial(t)
+		for i := range 2 {
+			if code, body := send(t, conn, r, "GET /healthz"+host+"\r\n"); code != 200 {
+				t.Fatalf("request %d: %d %s", i, code, body)
+			}
+			if i == 0 {
+				time.Sleep(readTimeout + time.Second)
+			}
+		}
+	})
+	t.Run("stream", func(t *testing.T) {
+		t.Parallel()
+		conn := (&instance{base: "http://" + addr}).dial(t)
+		readEvent(t, conn)
+		ctx, cancel := context.WithTimeout(context.Background(), readTimeout+time.Second)
+		defer cancel()
+		if _, _, err := conn.Read(ctx); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("stream ended: %v", err)
+		}
 	})
 }

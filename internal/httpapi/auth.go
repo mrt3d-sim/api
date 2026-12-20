@@ -3,10 +3,12 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/gin-gonic/gin"
 	ginmw "github.com/oapi-codegen/gin-middleware"
@@ -22,50 +24,77 @@ const userKey = "user"
 // site below the same domain sets them too.
 const maxTokens = 20
 
-var errRefused = errors.New("httpapi: not authorized")
+var ginPath = strings.NewReplacer("{", ":", "}", "")
 
-// authenticate checks the access token of every operation that names a security scheme in the
-// contract; the scopes there are the permissions it needs. It writes the answer itself, because
-// the validator hands on only a string.
-func authenticate(v *auth.Verifier, origins []string) openapi3filter.AuthenticationFunc {
-	return func(ctx context.Context, in *openapi3filter.AuthenticationInput) error {
-		c := ginmw.GetGinContext(ctx)
+// authenticate checks the access token of every operation with a security block in the contract, before anything
+// reads the body; the scopes there are the permissions the operation needs.
+func authenticate(spec *openapi3.T, v *auth.Verifier, origins []string) gin.HandlerFunc {
+	needs := map[string]openapi3.SecurityRequirement{}
+	for path, item := range spec.Paths.Map() {
+		for method, op := range item.Operations() {
+			if op.Security == nil {
+				continue
+			}
+			schemes := openapi3.SecurityRequirement{}
+			for _, scheme := range *op.Security {
+				maps.Copy(schemes, scheme)
+			}
+			needs[method+" "+ginPath.Replace(path)] = schemes
+		}
+	}
+	return func(c *gin.Context) {
+		need, ok := needs[c.Request.Method+" "+c.FullPath()]
+		if !ok {
+			return
+		}
 		kind, raw, _ := strings.Cut(c.GetHeader("Authorization"), " ")
-		bearer := strings.EqualFold(kind, "Bearer")
-		// The validator asks once per scheme; only the one of the credential sent answers, bearer first.
-		if bearer != (in.SecurityScheme.Type == "http") {
-			return errRefused
+		scheme, bearer := "session", strings.EqualFold(kind, "Bearer")
+		if bearer {
+			scheme = "bearer"
 		}
 		tokens := []string{raw}
 		if !bearer {
 			tokens = nil
-			for _, cookie := range c.Request.CookiesNamed(in.SecurityScheme.Name) {
+			for _, cookie := range c.Request.CookiesNamed(spec.Components.SecuritySchemes[scheme].Value.Name) {
 				tokens = append(tokens, cookie.Value)
 			}
 		}
-		tokens = slices.DeleteFunc(tokens, func(t string) bool { return t == "" })
+		perms, listed := need[scheme]
+		tokens = slices.DeleteFunc(tokens, func(t string) bool { return t == "" || !listed })
 		if !bearer && len(tokens) > 0 && !slices.Contains(origins, c.GetHeader("Origin")) {
-			return refuse(c, http.StatusForbidden, contracts.ReasonKeyOrigin, "this origin may not control the simulation")
+			writeError(c, http.StatusForbidden, contracts.ReasonKeyOrigin, "this origin may not control the simulation")
+			return
 		}
 		claims, err := verifyFirst(v, tokens[:min(len(tokens), maxTokens)])
 		c.Set(userKey, claims.Login)
 		switch {
 		case errors.Is(err, auth.ErrUnavailable):
-			return refuse(c, http.StatusServiceUnavailable, contracts.ReasonKeyAuthUnavailable,
+			writeError(c, http.StatusServiceUnavailable, contracts.ReasonKeyAuthUnavailable,
 				"no keys to check the access token with")
+			return
 		case errors.Is(err, auth.ErrStale):
-			return refuse(c, http.StatusUnauthorized, contracts.ReasonKeyTokenStale,
+			writeError(c, http.StatusUnauthorized, contracts.ReasonKeyTokenStale,
 				"the access token was issued before a change of rights")
+			return
 		case err != nil:
-			return refuse(c, http.StatusUnauthorized, contracts.ReasonKeyUnauthenticated, "sign in to control the simulation")
+			writeError(c, http.StatusUnauthorized, contracts.ReasonKeyUnauthenticated, "sign in to control the simulation")
+			return
 		}
-		for _, perm := range in.Scopes {
+		for _, perm := range perms {
 			if !slices.Contains(claims.Perms, perm) {
-				return refuse(c, http.StatusForbidden, contracts.ReasonKeyPermissionDenied, "this needs the permission "+perm)
+				writeError(c, http.StatusForbidden, contracts.ReasonKeyPermissionDenied, "this needs the permission "+perm)
+				return
 			}
 		}
-		return nil
 	}
+}
+
+// authenticated makes the validator refuse an operation with a security block that authenticate has not seen.
+func authenticated(ctx context.Context, _ *openapi3filter.AuthenticationInput) error {
+	if _, ok := ginmw.GetGinContext(ctx).Get(userKey); !ok {
+		return errors.New("httpapi: not authenticated")
+	}
+	return nil
 }
 
 // verifyFirst returns the claims of the first token that counts, as auth does: one that somebody else set does not
@@ -86,9 +115,4 @@ func verifyFirst(v *auth.Verifier, tokens []string) (auth.Claims, error) {
 		}
 	}
 	return stale, refused
-}
-
-func refuse(c *gin.Context, status int, reason contracts.ReasonKey, msg string) error {
-	writeError(c, status, reason, msg)
-	return errRefused
 }
