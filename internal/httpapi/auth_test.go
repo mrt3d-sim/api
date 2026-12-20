@@ -109,6 +109,8 @@ func TestControlAccess(t *testing.T) {
 	}
 	good, old := signer.Sign(5, "sim.control"), signer.Sign(4, "sim.control")
 	bearer, cookie := "Bearer "+good, "mrt3d_access="+good
+	const broken = "mrt3d_access=x; "
+	oldCookie := "mrt3d_access=" + old
 	type header = map[string]string
 	tests := []struct {
 		name   string
@@ -126,6 +128,17 @@ func TestControlAccess(t *testing.T) {
 		{"cookie without origin", v, header{"Cookie": cookie}, 403, "origin"},
 		{"cookie, foreign origin", v, header{"Cookie": cookie, "Origin": "http://evil.example"}, 403, "origin"},
 		{"cookie, origin of the host itself", v, header{"Cookie": cookie, "Origin": "http://api.test"}, 403, "origin"},
+		{"broken cookie first", v, header{"Cookie": broken + cookie, "Origin": testOrigins[1]}, 200, ""},
+		{"empty cookie first", v, header{"Cookie": "mrt3d_access=; " + cookie, "Origin": testOrigins[1]}, 200, ""},
+		{"stale cookie first", v, header{"Cookie": oldCookie + "; " + cookie, "Origin": testOrigins[1]}, 200, ""},
+		{"broken and stale cookie", v, header{"Cookie": broken + oldCookie, "Origin": testOrigins[1]}, 401, "token_stale"},
+		{"stale and broken cookie", v, header{"Cookie": oldCookie + "; " + broken, "Origin": testOrigins[1]}, 401, "token_stale"},
+		{"only broken cookies", v, header{"Cookie": broken + broken, "Origin": testOrigins[1]}, 401, "unauthenticated"},
+		{"the first good cookie counts", v, header{"Cookie": "mrt3d_access=" + signer.Sign(5) + "; " + cookie, "Origin": testOrigins[1]}, 403, "permission_denied"},
+		{"last cookie that is tried", v, header{"Cookie": strings.Repeat(broken, 19) + cookie, "Origin": testOrigins[1]}, 200, ""},
+		{"too many cookies", v, header{"Cookie": strings.Repeat(broken, 20) + cookie, "Origin": testOrigins[1]}, 401, "unauthenticated"},
+		{"two cookies, foreign origin", v, header{"Cookie": broken + cookie, "Origin": "http://evil.example"}, 403, "origin"},
+		{"two cookies, keys unreachable", down, header{"Cookie": broken + cookie, "Origin": testOrigins[1]}, 503, "auth_unavailable"},
 		{"bearer wins, good", v, header{"Authorization": bearer, "Cookie": "mrt3d_access=x"}, 200, ""},
 		{"bearer wins, bad", v, header{"Authorization": "Bearer x", "Cookie": cookie, "Origin": testOrigins[0]}, 401, "unauthenticated"},
 		{"other scheme is no bearer", v, header{"Authorization": "Basic x", "Cookie": cookie, "Origin": testOrigins[0]}, 200, ""},
