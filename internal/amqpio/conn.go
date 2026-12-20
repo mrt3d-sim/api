@@ -149,10 +149,10 @@ func (c *Conn) loop() {
 			c.set(nil)
 			_ = conn.CloseDeadline(time.Now().Add(closeWait))
 			return
-		case <-closed:
+		case reason := <-closed:
+			c.set(nil)
+			c.log.Warn("broker connection lost, reconnecting", "err", reason)
 		}
-		c.set(nil)
-		c.log.Warn("broker connection lost, reconnecting")
 		if !c.sleep(c.min) {
 			return
 		}

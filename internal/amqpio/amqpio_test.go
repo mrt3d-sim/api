@@ -94,7 +94,9 @@ func start(t *testing.T) *harness {
 	}()
 	t.Cleanup(func() {
 		cancel()
-		<-done
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
 		if ch, _, err := c.Channel(context.Background()); err == nil {
 			_ = ch.ExchangeDelete(h.exchange, false, false)
 		}
@@ -176,7 +178,9 @@ func TestUserEvents(t *testing.T) {
 	}()
 	t.Cleanup(func() {
 		cancel()
-		<-done
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
 		if ch, _, err := h.conn.Channel(context.Background()); err == nil {
 			_ = ch.ExchangeDelete(exchange, false, false)
 		}
