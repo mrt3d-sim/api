@@ -23,7 +23,8 @@ import (
 func authRouter(t *testing.T, v *auth.Verifier, ctrl control.Controller) http.Handler {
 	t.Helper()
 	h, err := httpapi.NewRouter(httpapi.Deps{
-		Store: storeWith(t, 3), Repo: memRepo(t), Control: ctrl, Auth: v, AllowedOrigins: testOrigins,
+		Store: storeWith(t, 3), Repo: memRepo(t), Control: ctrl, Auth: v,
+		AllowedOrigins: testOrigins, ControlOrigins: testOrigins[1:],
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +76,7 @@ func TestFixtureTokens(t *testing.T) {
 	for name, tok := range f.Tokens {
 		for kind, header := range map[string]map[string]string{
 			"bearer": {"Authorization": "Bearer " + tok.JWT},
-			"cookie": {"Cookie": "mrt3d_access=" + tok.JWT, "Origin": testOrigins[0]},
+			"cookie": {"Cookie": "mrt3d_access=" + tok.JWT, "Origin": testOrigins[1]},
 		} {
 			t.Run(name+"/"+kind, func(t *testing.T) {
 				ctrl := ackAll()
@@ -128,6 +129,8 @@ func TestControlAccess(t *testing.T) {
 		{"cookie", v, header{"Cookie": cookie, "Origin": testOrigins[1]}, 200, ""},
 		{"cookie without origin", v, header{"Cookie": cookie}, 403, "origin"},
 		{"cookie, foreign origin", v, header{"Cookie": cookie, "Origin": "http://evil.example"}, 403, "origin"},
+		{"cookie, origin that may only read", v, header{"Cookie": cookie, "Origin": testOrigins[0]}, 403, "origin"},
+		{"bearer, origin that may only read", v, header{"Authorization": bearer, "Origin": testOrigins[0]}, 200, ""},
 		{"cookie, origin of the host itself", v, header{"Cookie": cookie, "Origin": "http://api.test"}, 403, "origin"},
 		{"broken cookie first", v, header{"Cookie": broken + cookie, "Origin": testOrigins[1]}, 200, ""},
 		{"empty cookie first", v, header{"Cookie": "mrt3d_access=; " + cookie, "Origin": testOrigins[1]}, 200, ""},
@@ -141,8 +144,8 @@ func TestControlAccess(t *testing.T) {
 		{"two cookies, foreign origin", v, header{"Cookie": broken + cookie, "Origin": "http://evil.example"}, 403, "origin"},
 		{"two cookies, keys unreachable", down, header{"Cookie": broken + cookie, "Origin": testOrigins[1]}, 503, "auth_unavailable"},
 		{"bearer wins, good", v, header{"Authorization": bearer, "Cookie": "mrt3d_access=x"}, 200, ""},
-		{"bearer wins, bad", v, header{"Authorization": "Bearer x", "Cookie": cookie, "Origin": testOrigins[0]}, 401, "unauthenticated"},
-		{"other scheme is no bearer", v, header{"Authorization": "Basic x", "Cookie": cookie, "Origin": testOrigins[0]}, 200, ""},
+		{"bearer wins, bad", v, header{"Authorization": "Bearer x", "Cookie": cookie, "Origin": testOrigins[1]}, 401, "unauthenticated"},
+		{"other scheme is no bearer", v, header{"Authorization": "Basic x", "Cookie": cookie, "Origin": testOrigins[1]}, 200, ""},
 		{"stale", v, header{"Authorization": "Bearer " + old}, 401, "token_stale"},
 		{"other permissions", v, header{"Authorization": "Bearer " + signer.Sign(5, "content.view")}, 403, "permission_denied"},
 		{"keys unreachable", down, header{"Authorization": bearer}, 503, "auth_unavailable"},

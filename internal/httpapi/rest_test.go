@@ -721,6 +721,8 @@ func TestCORS(t *testing.T) {
 		allowOrig string
 	}{
 		{"listed origin", "http://localhost:5173", http.StatusNoContent, "http://localhost:5173"},
+		// A preflight does not tell cookie from bearer token, so the call itself is refused, with a reason the page can read.
+		{"origin that may only read", "http://localhost:4321", http.StatusNoContent, "http://localhost:4321"},
 		{"unlisted origin", "http://evil.example", http.StatusForbidden, ""},
 	}
 	for _, tc := range tests {

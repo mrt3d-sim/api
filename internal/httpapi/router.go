@@ -40,6 +40,8 @@ type Deps struct {
 	// Ready reports readiness; nil means only the snapshot check, others skipped.
 	Ready          func(ctx context.Context) contracts.Readiness
 	AllowedOrigins []string
+	// ControlOrigins are the AllowedOrigins that may send controls with the cookie.
+	ControlOrigins []string
 	// StreamHoldTimeout closes a held WebSocket client with 1013 when no snapshot arrives in time.
 	StreamHoldTimeout time.Duration
 	Log               *slog.Logger
@@ -113,7 +115,7 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 	})
 
 	api := r.Group("", replayGuard(d.Control), limitBody(maxBodyBytes),
-		authenticate(spec, d.Auth, d.AllowedOrigins), validator)
+		authenticate(spec, d.Auth, d.ControlOrigins), validator)
 	contracts.RegisterHandlersWithOptions(api, s, contracts.GinServerOptions{ErrorHandler: bindErrorHandler})
 	r.GET("/api/v1/stream", s.stream)
 	return r, nil

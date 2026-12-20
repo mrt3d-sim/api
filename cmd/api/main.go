@@ -199,6 +199,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Store: store, Repo: repo, Control: ctrl, Auth: verifier,
 		Ready:          httpapi.Readiness(checks),
 		AllowedOrigins: cfg.AllowedOrigins,
+		ControlOrigins: cfg.ControlOrigins,
 		Log:            log,
 	})
 	if err != nil {

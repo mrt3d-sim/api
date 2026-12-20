@@ -2,7 +2,6 @@
 package config
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -18,6 +17,7 @@ const (
 	DefaultEventsExchange = "mrt3d.events"
 	DefaultCommandQueue   = "mrt3d.commands"
 	DefaultOrigins        = "http://localhost:4321,http://localhost:4322,http://localhost:5173,http://localhost:5174"
+	DefaultControlOrigins = "http://localhost:5173,http://localhost:5174"
 	// MinReplaySpeed keeps paced gaps inside time.Duration; 0 disables pacing.
 	MinReplaySpeed = 0.01
 )
@@ -31,7 +31,9 @@ type Config struct {
 	AMQPURL        string
 	EventsExchange string
 	CommandQueue   string
+	// AllowedOrigins may read and open the stream; ControlOrigins among them may send controls with the cookie.
 	AllowedOrigins []string
+	ControlOrigins []string
 	// AuthIssuer and AuthJWKSURL have no default; with one empty the controls answer 503.
 	AuthIssuer    string
 	AuthJWKSURL   string
@@ -95,15 +97,25 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	}
 	c.ReplaySpeed = speed
 
-	for _, o := range strings.Split(envOr(getenv, "CORS_ALLOWED_ORIGINS", DefaultOrigins), ",") {
-		if o = strings.TrimSpace(o); o != "" {
-			c.AllowedOrigins = append(c.AllowedOrigins, o)
-		}
+	if c.AllowedOrigins, err = origins(getenv, "CORS_ALLOWED_ORIGINS", DefaultOrigins); err != nil {
+		return Config{}, err
 	}
-	for _, o := range c.AllowedOrigins {
-		if o == "*" {
-			return Config{}, errors.New(`config: CORS_ALLOWED_ORIGINS must list origins; "*" is not allowed`)
-		}
+	if c.ControlOrigins, err = origins(getenv, "CONTROL_ALLOWED_ORIGINS", DefaultControlOrigins); err != nil {
+		return Config{}, err
 	}
 	return c, nil
+}
+
+func origins(getenv func(string) string, key, def string) ([]string, error) {
+	var list []string
+	for _, o := range strings.Split(envOr(getenv, key, def), ",") {
+		if o = strings.TrimSpace(o); o == "" {
+			continue
+		}
+		if o == "*" {
+			return nil, fmt.Errorf(`config: %s must list origins; "*" is not allowed`, key)
+		}
+		list = append(list, o)
+	}
+	return list, nil
 }

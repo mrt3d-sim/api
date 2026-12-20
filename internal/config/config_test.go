@@ -30,6 +30,9 @@ func TestLoadConfig(t *testing.T) {
 				if !slices.Equal(c.AllowedOrigins, defaultOrigins) {
 					t.Errorf("origins = %v", c.AllowedOrigins)
 				}
+				if !slices.Equal(c.ControlOrigins, []string{"http://localhost:5173", "http://localhost:5174"}) {
+					t.Errorf("control origins = %v", c.ControlOrigins)
+				}
 				if c.AMQPURL != "amqp://localhost:5672/" {
 					t.Errorf("amqp url = %q", c.AMQPURL)
 				}
@@ -49,7 +52,8 @@ func TestLoadConfig(t *testing.T) {
 			env: map[string]string{
 				"API_PORT": "9090", "EVENTS_EXCHANGE": "x.events", "COMMAND_QUEUE": "x.cmd",
 				"CORS_ALLOWED_ORIGINS": " http://a:1 , http://b:2,", "AMQP_URL": "amqp://broker:5672/",
-				"POSTGRES_DSN": "postgres://u@db:5432/x", "REPLAY_FIXTURE": "/f.ndjson", "REPLAY_SPEED": "2.5",
+				"CONTROL_ALLOWED_ORIGINS": "http://b:2",
+				"POSTGRES_DSN":            "postgres://u@db:5432/x", "REPLAY_FIXTURE": "/f.ndjson", "REPLAY_SPEED": "2.5",
 				"AUTH_ISSUER": "http://a:3", "AUTH_JWKS_URL": "http://a:3/jwks",
 			},
 			check: func(t *testing.T, c Config) {
@@ -58,6 +62,9 @@ func TestLoadConfig(t *testing.T) {
 				}
 				if !slices.Equal(c.AllowedOrigins, []string{"http://a:1", "http://b:2"}) {
 					t.Errorf("origins = %v", c.AllowedOrigins)
+				}
+				if !slices.Equal(c.ControlOrigins, []string{"http://b:2"}) {
+					t.Errorf("control origins = %v", c.ControlOrigins)
 				}
 				if c.AMQPURL != "amqp://broker:5672/" || c.PostgresDSN != "postgres://u@db:5432/x" || !c.PostgresDSNSet {
 					t.Errorf("amqp %q dsn %q set %v", c.AMQPURL, c.PostgresDSN, c.PostgresDSNSet)
@@ -102,6 +109,7 @@ func TestLoadConfig(t *testing.T) {
 		{name: "port invalid", env: map[string]string{"API_PORT": "70000"}, wantErr: "API_PORT"},
 		{name: "port not a number", args: []string{"--port", "x"}, wantErr: "--port"},
 		{name: "wildcard origin", env: map[string]string{"CORS_ALLOWED_ORIGINS": "*"}, wantErr: "CORS_ALLOWED_ORIGINS"},
+		{name: "wildcard control origin", env: map[string]string{"CONTROL_ALLOWED_ORIGINS": "*"}, wantErr: "CONTROL_ALLOWED_ORIGINS"},
 		{name: "unexpected argument", args: []string{"extra"}, wantErr: "unexpected argument"},
 	}
 	for _, tt := range tests {
