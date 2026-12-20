@@ -57,6 +57,7 @@ func TestLoadConfig(t *testing.T) {
 	}{
 		{
 			name: "defaults",
+			args: []string{"--replay", "f.ndjson"},
 			check: func(t *testing.T, c Config) {
 				if c.Port != 8080 || c.EventsExchange != "mrt3d.events" || c.CommandQueue != "mrt3d.commands" {
 					t.Errorf("port/exchange/queue = %d/%q/%q", c.Port, c.EventsExchange, c.CommandQueue)
@@ -67,16 +68,13 @@ func TestLoadConfig(t *testing.T) {
 				if !slices.Equal(c.ControlOrigins, []string{"http://localhost:5173", "http://localhost:5174"}) {
 					t.Errorf("control origins = %v", c.ControlOrigins)
 				}
-				if c.AMQPURL != "amqp://localhost:5672/" {
-					t.Errorf("amqp url = %q", c.AMQPURL)
-				}
-				if c.PostgresDSN != "postgres://mrt3d@localhost:5432/mrt3d?sslmode=disable" || c.PostgresDSNSet {
-					t.Errorf("dsn = %q set=%v", c.PostgresDSN, c.PostgresDSNSet)
+				if c.AMQPURL != "" || c.PostgresDSN != "" {
+					t.Errorf("amqp %q dsn %q", c.AMQPURL, c.PostgresDSN)
 				}
 				if c.AuthIssuer != "" || c.AuthJWKSURL != "" {
 					t.Errorf("auth = %q %q", c.AuthIssuer, c.AuthJWKSURL)
 				}
-				if c.ReplayFixture != "" || c.ReplaySpeed != 1 {
+				if c.ReplayFixture != "f.ndjson" || c.ReplaySpeed != 1 {
 					t.Errorf("replay = %q speed %v", c.ReplayFixture, c.ReplaySpeed)
 				}
 			},
@@ -100,8 +98,8 @@ func TestLoadConfig(t *testing.T) {
 				if !slices.Equal(c.ControlOrigins, []string{"http://b:2"}) {
 					t.Errorf("control origins = %v", c.ControlOrigins)
 				}
-				if c.AMQPURL != "amqp://broker:5672/" || c.PostgresDSN != "postgres://u@db:5432/x" || !c.PostgresDSNSet {
-					t.Errorf("amqp %q dsn %q set %v", c.AMQPURL, c.PostgresDSN, c.PostgresDSNSet)
+				if c.AMQPURL != "amqp://broker:5672/" || c.PostgresDSN != "postgres://u@db:5432/x" {
+					t.Errorf("amqp %q dsn %q", c.AMQPURL, c.PostgresDSN)
 				}
 				if c.AuthIssuer != "http://a:3" || c.AuthJWKSURL != "http://a:3/jwks" {
 					t.Errorf("auth = %q %q", c.AuthIssuer, c.AuthJWKSURL)
@@ -121,21 +119,15 @@ func TestLoadConfig(t *testing.T) {
 				}
 			},
 		},
-		{
-			name: "empty POSTGRES_DSN is not set",
-			env:  map[string]string{"POSTGRES_DSN": ""},
-			check: func(t *testing.T, c Config) {
-				if c.PostgresDSNSet {
-					t.Error("PostgresDSNSet = true")
-				}
-			},
-		},
+		{name: "live", env: map[string]string{"POSTGRES_DSN": "postgres://db/x", "AMQP_URL": "amqp://mq/"}, check: func(*testing.T, Config) {}},
+		{name: "live without a database", env: map[string]string{"AMQP_URL": "amqp://mq/"}, wantErr: "POSTGRES_DSN"},
+		{name: "live without a broker", env: map[string]string{"POSTGRES_DSN": "postgres://db/x"}, wantErr: "AMQP_URL"},
 		{name: "speed not a number", env: map[string]string{"REPLAY_SPEED": "abc"}, wantErr: "REPLAY_SPEED"},
 		{name: "speed negative", args: []string{"--replay-speed", "-1"}, wantErr: "--replay-speed"},
 		{name: "speed NaN", args: []string{"--replay-speed", "NaN"}, wantErr: "--replay-speed"},
 		{name: "speed Inf", args: []string{"--replay-speed", "+Inf"}, wantErr: "--replay-speed"},
 		{name: "speed too small", args: []string{"--replay-speed", "0.001"}, wantErr: "--replay-speed"},
-		{name: "speed min", args: []string{"--replay-speed", "0.01"}, check: func(t *testing.T, c Config) {
+		{name: "speed min", args: []string{"--replay", "f.ndjson", "--replay-speed", "0.01"}, check: func(t *testing.T, c Config) {
 			if c.ReplaySpeed != 0.01 {
 				t.Errorf("speed %v", c.ReplaySpeed)
 			}

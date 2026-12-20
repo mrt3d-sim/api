@@ -16,8 +16,6 @@ import (
 
 const (
 	DefaultPort           = 8080
-	DefaultAMQPURL        = "amqp://localhost:5672/"
-	DefaultPostgresDSN    = "postgres://mrt3d@localhost:5432/mrt3d?sslmode=disable"
 	DefaultEventsExchange = "mrt3d.events"
 	DefaultCommandQueue   = "mrt3d.commands"
 	DefaultOrigins        = "http://localhost:4321,http://localhost:4322,http://localhost:5173,http://localhost:5174"
@@ -29,9 +27,8 @@ const (
 // Config is the api runtime configuration. ReplayFixture non-empty selects replay mode.
 type Config struct {
 	Port int
-	// PostgresDSN falls back to DefaultPostgresDSN; PostgresDSNSet reports an explicit POSTGRES_DSN.
+	// PostgresDSN and AMQPURL have no default, because both need a key; live mode refuses to start without them.
 	PostgresDSN    string
-	PostgresDSNSet bool
 	AMQPURL        string
 	EventsExchange string
 	CommandQueue   string
@@ -75,17 +72,13 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	}
 
 	c := Config{
-		AMQPURL:        envOr(getenv, "AMQP_URL", DefaultAMQPURL),
+		PostgresDSN:    getenv("POSTGRES_DSN"),
+		AMQPURL:        getenv("AMQP_URL"),
 		EventsExchange: envOr(getenv, "EVENTS_EXCHANGE", DefaultEventsExchange),
 		CommandQueue:   envOr(getenv, "COMMAND_QUEUE", DefaultCommandQueue),
 		AuthIssuer:     getenv("AUTH_ISSUER"),
 		AuthJWKSURL:    getenv("AUTH_JWKS_URL"),
 		ReplayFixture:  *replay,
-	}
-	if dsn := getenv("POSTGRES_DSN"); dsn != "" {
-		c.PostgresDSN, c.PostgresDSNSet = dsn, true
-	} else {
-		c.PostgresDSN = DefaultPostgresDSN
 	}
 
 	port, err := strconv.Atoi(*portS)
@@ -110,6 +103,9 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	}
 	if c.ControlOrigins, err = origins(getenv, "CONTROL_ALLOWED_ORIGINS", DefaultControlOrigins); err != nil {
 		return Config{}, err
+	}
+	if c.ReplayFixture == "" && (c.PostgresDSN == "" || c.AMQPURL == "") {
+		return Config{}, errors.New("config: live mode needs POSTGRES_DSN and AMQP_URL; without them use --replay")
 	}
 	return c, nil
 }

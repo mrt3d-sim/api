@@ -18,7 +18,7 @@ REST + WebSocket backend of the MRT Jakarta 3D station simulation. Consumes simu
 
 Status: Phase 1, M1.3 (API-01…API-13 done; acceptance in `docs/acceptance/2026-11-20-m1.3.md`).
 
-- `go run ./cmd/api` — run the API in live mode (RabbitMQ + PostgreSQL)
+- `go run ./cmd/api` — run the API in live mode (RabbitMQ + PostgreSQL); `POSTGRES_DSN` and `AMQP_URL` have no default, the local keys are in `../platform/.env` (SETUP.md)
 - `go run ./cmd/api --replay ../platform/contracts/fixtures/bhi-weekday-am-peak.ndjson [--replay-speed N]` — replay mode, no simulator or RabbitMQ; stops at EOF
 - `go run ./cmd/wsprobe --url ws://localhost:8080/api/v1/stream --n 10` — pinned WebSocket client
 - `go test -race ./...` — tests; integration env vars (`API_TEST_POSTGRES_DSN`, `API_TEST_AMQP_URL`, `API_REQUIRE_INFRA`, `API_REQUIRE_PLATFORM`, `API_LOAD_SECONDS`, `API_TEST_BROKER_RESTART`) in SETUP.md

@@ -82,7 +82,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}
 
 	var repo refdata.Repository
-	if !replayMode || cfg.PostgresDSNSet {
+	if !replayMode || cfg.PostgresDSN != "" {
 		pool, err := openDB(ctx, cfg.PostgresDSN, seed)
 		if err != nil {
 			return err
