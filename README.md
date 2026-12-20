@@ -70,7 +70,7 @@ the service; with one of them empty every control answers 503 `auth_unavailable`
 Every REST request is ready to send in the [Bruno and Postman collections](https://github.com/mrt3d-sim/api-docs/tree/main/collections);
 the full reference with examples is the site in [api-docs](https://github.com/mrt3d-sim/api-docs) (`/reference/rest/`).
 
-Error map: 400 `invalid_request`, 401 `unauthenticated` / `token_stale`, 403 `permission_denied` / `origin`, 404 `not_found`, 409 `replay_mode`, 422 = simulator reject reason (e.g. `unknown_facility`), 503 `broker_unavailable` / `state_unavailable` / `auth_unavailable`, 504 `simulator_timeout` after 2 s. Every non-2xx body is `ErrorBody{reason, message[, details][, correlation_id]}`.
+Error map: 400 `invalid_request`, 401 `unauthenticated` / `token_stale`, 403 `permission_denied` / `origin`, 404 `not_found`, 409 `replay_mode`, 422 = simulator reject reason (e.g. `unknown_facility`), 429 `rate_limited` (more than 20 controls of one account at once, then 5 a second; the command is not sent), 503 `broker_unavailable` / `state_unavailable` / `auth_unavailable`, 504 `simulator_timeout` after 2 s. Every non-2xx body is `ErrorBody{reason, message[, details][, correlation_id]}`.
 
 CORS (and the WebSocket handshake `Origin`) allow only `CORS_ALLOWED_ORIGINS` (default: the local web, dashboard, viewer and api-docs origins); `*` is rejected at startup. Credentials are allowed for those origins. An origin that is not in `CONTROL_ALLOWED_ORIGINS` too
 can read everything, but its control calls with the cookie get 403 `origin`. The preflight still passes: it does not say whether a cookie or a bearer token follows.
@@ -84,7 +84,7 @@ can read everything, but its control calls with the cookie get 403 `origin`. The
 3. **Periodic vs rebuild snapshots:** a rebuild snapshot (after `jump`, `reset`, `set_day_type`; same `seq` as the rebuild delta) always replaces the cache and is forwarded. Detection: the command ack carries the rebuild `seq` (`MarkRebuild`), or a delta changes `clock.seed`/`clock.day_type` or moves `sim_time` back. A periodic snapshot equal to the cache (ignoring `emitted_at`) is not forwarded; one that differs (drift) is.
 4. **Replay mode** paces by `emitted_at` / `--replay-speed`, stops cleanly at EOF, no looping in M1.3 (see Modes for the future sequence-safe loop).
 5. **Unknown facility id with a valid pattern** (e.g. `ESC-P9`) is forwarded; the simulator's reject maps to 422 `unknown_facility`. Pattern-invalid ids get 400.
-6. **Control check order:** replay mode → 409, then access (401, 403), then body validation (400), so `make demo-reset` in replay always prints `HTTP 409 replay_mode`.
+6. **Control check order:** replay mode → 409, then access (401, 403) and the limit of the account (429), then body validation (400), so `make demo-reset` in replay always prints `HTTP 409 replay_mode`.
 7. **Incident history:** incidents are persisted (`incident_events`) alongside alerts; only alerts are exposed (`GET /api/v1/alerts`), as the contract defines.
 8. **WebSocket slow client:** 1024-message send buffer per client; a full buffer closes that client (it resyncs) instead of blocking others.
 9. **`/readyz`:** live mode checks postgres, rabbitmq and snapshot; replay without DB reports `postgres: skipped`, `rabbitmq: skipped`.

@@ -177,6 +177,35 @@ func TestControlAccess(t *testing.T) {
 	}
 }
 
+// TestControlRateLimit (API-17): a burst of one account ends in 429 without a command, while another account still
+// gets through.
+func TestControlRateLimit(t *testing.T) {
+	ctrl := ackAll()
+	h := authRouter(t, signer.Verifier(), ctrl)
+	pause := func(token string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", "http://api.test/api/v1/control/pause", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w
+	}
+	token, sent := signer.Sign(1, "sim.control"), 0
+	w := pause(token)
+	for ; w.Code == http.StatusOK && sent < 1000; w = pause(token) {
+		sent++
+	}
+	errBody(t, w.Code, w.Body.Bytes(), http.StatusTooManyRequests, contracts.ReasonKeyRateLimited)
+	if w.Header().Get("Retry-After") != "1" {
+		t.Errorf("Retry-After %q", w.Header().Get("Retry-After"))
+	}
+	if n := len(ctrl.calls()); n != sent || sent < 20 {
+		t.Errorf("%d answers 200, %d commands, want at least 20 and the same", sent, n)
+	}
+	if w := pause(signer.SignFor("019bd3a1-6f0e-7c3a-9d2b-5a1c0e7f4b23", 1, "sim.control")); w.Code != http.StatusOK {
+		t.Errorf("other account: %d %s", w.Code, w.Body.Bytes())
+	}
+}
+
 type unreadable struct{ t *testing.T }
 
 func (u unreadable) Read([]byte) (int, error) {

@@ -12,6 +12,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/gin-gonic/gin"
 	ginmw "github.com/oapi-codegen/gin-middleware"
+	"golang.org/x/time/rate"
 
 	"github.com/mrt3d-sim/api/internal/auth"
 	"github.com/mrt3d-sim/api/internal/contracts"
@@ -27,7 +28,7 @@ const maxTokens = 20
 var ginPath = strings.NewReplacer("{", ":", "}", "")
 
 // authenticate checks the access token of every operation with a security block in the contract, before anything
-// reads the body; the scopes there are the permissions the operation needs.
+// reads the body, and the limit of the account; the scopes there are the permissions the operation needs.
 func authenticate(spec *openapi3.T, v *auth.Verifier, origins []string) gin.HandlerFunc {
 	needs := map[string]openapi3.SecurityRequirement{}
 	for path, item := range spec.Paths.Map() {
@@ -42,6 +43,7 @@ func authenticate(spec *openapi3.T, v *auth.Verifier, origins []string) gin.Hand
 			needs[method+" "+ginPath.Replace(path)] = schemes
 		}
 	}
+	limit := accountLimiter{accounts: map[string]*rate.Limiter{}}
 	return func(c *gin.Context) {
 		need, ok := needs[c.Request.Method+" "+c.FullPath()]
 		if !ok {
@@ -85,6 +87,10 @@ func authenticate(spec *openapi3.T, v *auth.Verifier, origins []string) gin.Hand
 				writeError(c, http.StatusForbidden, contracts.ReasonKeyPermissionDenied, "this needs the permission "+perm)
 				return
 			}
+		}
+		if !limit.allow(claims.Subject) {
+			c.Header("Retry-After", "1")
+			writeError(c, http.StatusTooManyRequests, contracts.ReasonKeyRateLimited, "too many controls from this account")
 		}
 	}
 }

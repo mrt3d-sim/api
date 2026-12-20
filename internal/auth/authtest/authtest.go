@@ -63,9 +63,14 @@ func (a *Auth) Verifier() *auth.Verifier {
 
 // Sign returns an access token with the given version and permissions.
 func (a *Auth) Sign(ver int64, perms ...string) string {
+	return a.SignFor(UserID, ver, perms...)
+}
+
+// SignFor is Sign for another account.
+func (a *Auth) SignFor(user string, ver int64, perms ...string) string {
 	now := time.Now()
 	t := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
-		"iss": Issuer, "aud": "mrt3d-sim", "sub": UserID, "ver": ver, "login": Login, "perms": perms,
+		"iss": Issuer, "aud": "mrt3d-sim", "sub": user, "ver": ver, "login": Login, "perms": perms,
 		"iat": now.Unix(), "exp": now.Add(10 * time.Minute).Unix(),
 	})
 	t.Header["typ"], t.Header["kid"] = "at+jwt", keyID
