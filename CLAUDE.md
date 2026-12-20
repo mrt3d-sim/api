@@ -50,7 +50,8 @@ Platform docs (private companion repo `platform`, members only): `docs/PRD.md`, 
 - Contract-first; no hand-edited generated code.
 - Conventional Commits (`feat(scope):`, `fix:`, `chore:`, `docs:`), one logical change per commit, no `Co-Authored-By`.
 - Run `bash ../platform/scripts/check-secrets.sh .` before every commit; push `main` after each commit.
-- Public repo; no deploy, no hosting.
+- Actions in CI are pinned by commit SHA with a version comment.
+- Public repo. CI publishes the image of green `main` to GHCR; the hosted stack is in `platform/deploy` (ADR 0015).
 
 ## Requirements
 
@@ -74,4 +75,4 @@ Owned (PRD `API-*`):
 - API-16 control endpoints need an access token with `sim.control`; everything else public
 - API-17 at most 20 controls of one account at once, then 5 a second; beyond that 429 `rate_limited`
 
-Applicable NFRs: NFR-04 (mid-run join snapshot within 1 s), NFR-05 (snapshot cadence), NFR-07 (incident propagation <= 2 s), NFR-08 (control reply <= 1 s p95), NFR-12 (data provenance), NFR-13 (no credentials), NFR-14 (public, no hosting), NFR-15 (contract-first), NFR-17 (each repo runs standalone: replay mode), NFR-16 (one framework; Go in simulator and api, Rust in cms and auth), NFR-18 (CI: lint, tests, check-secrets).
+Applicable NFRs: NFR-04 (mid-run join snapshot within 1 s), NFR-05 (snapshot cadence), NFR-07 (incident propagation <= 2 s), NFR-08 (control reply <= 1 s p95), NFR-12 (data provenance), NFR-13 (no credentials), NFR-14 (public, hosted), NFR-15 (contract-first), NFR-17 (each repo runs standalone: replay mode), NFR-16 (one framework; Go in simulator and api, Rust in cms and auth), NFR-18 (CI: lint, tests, check-secrets).
