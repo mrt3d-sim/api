@@ -3,9 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
+	"flag"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -107,5 +110,21 @@ func TestParseOptions(t *testing.T) {
 		if _, err := parseOptions(args); err == nil {
 			t.Errorf("parseOptions(%q) = nil error", args)
 		}
+	}
+}
+
+// TestHelp: --help prints the flags and is told apart from a wrong flag.
+func TestHelp(t *testing.T) {
+	out, err := os.Create(filepath.Join(t.TempDir(), "stdout"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func(old *os.File) { os.Stdout = old; _ = out.Close() }(os.Stdout)
+	os.Stdout = out
+	if _, err := parseOptions([]string{"--help"}); !errors.Is(err, flag.ErrHelp) {
+		t.Errorf("err = %v, want flag.ErrHelp", err)
+	}
+	if b, err := os.ReadFile(out.Name()); err != nil || !strings.Contains(string(b), "-timeout") {
+		t.Errorf("stdout = %q, %v", b, err)
 	}
 }

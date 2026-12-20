@@ -1,6 +1,10 @@
 package config
 
 import (
+	"errors"
+	"flag"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -152,5 +156,21 @@ func TestLoadConfig(t *testing.T) {
 			}
 			tt.check(t, c)
 		})
+	}
+}
+
+// TestHelp: --help prints the flags and is told apart from a wrong flag.
+func TestHelp(t *testing.T) {
+	out, err := os.Create(filepath.Join(t.TempDir(), "stdout"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func(old *os.File) { os.Stdout = old; _ = out.Close() }(os.Stdout)
+	os.Stdout = out
+	if _, err := Load([]string{"--help"}, env(nil)); !errors.Is(err, flag.ErrHelp) {
+		t.Errorf("err = %v, want flag.ErrHelp", err)
+	}
+	if b, err := os.ReadFile(out.Name()); err != nil || !strings.Contains(string(b), "-replay-speed") {
+		t.Errorf("stdout = %q, %v", b, err)
 	}
 }

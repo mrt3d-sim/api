@@ -34,6 +34,9 @@ type options struct {
 
 func main() {
 	o, err := parseOptions(os.Args[1:])
+	if errors.Is(err, flag.ErrHelp) {
+		return
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "wsprobe: %v\n", err)
 		os.Exit(2)
@@ -58,6 +61,10 @@ func parseOptions(args []string) (options, error) {
 	fs.IntVar(&o.n, "n", 10, "number of messages to read")
 	fs.DurationVar(&o.timeout, "timeout", time.Minute, "overall deadline")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fs.SetOutput(os.Stdout)
+			fs.Usage()
+		}
 		return o, err
 	}
 	switch {

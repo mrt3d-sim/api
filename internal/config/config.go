@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/netip"
 	"net/url"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -50,6 +51,7 @@ func envOr(getenv func(string) string, key, def string) string {
 }
 
 // Load parses args (--replay, --replay-speed, --port) over the environment read by getenv.
+// For --help it prints the flags and returns flag.ErrHelp.
 func Load(args []string, getenv func(string) string) (Config, error) {
 	fs := flag.NewFlagSet("api", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -57,6 +59,10 @@ func Load(args []string, getenv func(string) string) (Config, error) {
 	speedS := fs.String("replay-speed", envOr(getenv, "REPLAY_SPEED", "1"), "replay speed multiplier; 0 = no pacing (env REPLAY_SPEED)")
 	portS := fs.String("port", envOr(getenv, "API_PORT", strconv.Itoa(DefaultPort)), "HTTP port (env API_PORT)")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fs.SetOutput(os.Stdout)
+			fs.Usage()
+		}
 		return Config{}, fmt.Errorf("config: %w", err)
 	}
 	if fs.NArg() > 0 {
