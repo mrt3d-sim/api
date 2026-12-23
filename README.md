@@ -8,12 +8,15 @@ Go + Gin backend of MRT3D Sim: it turns the simulator's event stream into a REST
 
 *Simulation recording: a train arrives, an escalator goes out of service, and the dashboard alert leads to it in 3D.*
 
+See it live: <https://mrt3d.didapatria.com>. Watching needs no account.
+
 ## What it is
 
 MRT3D Sim is a concept demo of a 3D simulation of an MRT Jakarta station (Bundaran HI).
 This repo is the server between the simulator and the screens. It keeps the latest simulated station
 state in memory and streams it over WebSocket (a full snapshot first, then ordered changes), so the 3D
-viewer and the 2D dashboard always agree. It also serves reference data (stations, facilities,
+viewer and the 2D dashboard show the same state. (Both can also play a recording in the browser instead; that does not pass
+through this server.) It also serves reference data (stations, facilities,
 timetable) and alert history, and forwards demo controls (speed, pause, jump, incidents) of a
 signed-in person to the simulator. It never owns live state; the simulator does. See the
 [MRT3D Sim organisation](https://github.com/mrt3d-sim) for the other repos.
@@ -168,4 +171,5 @@ Code: MIT ([LICENSE](LICENSE)). Docs: CC BY 4.0 ([LICENSE-docs](LICENSE-docs)). 
 modules keep their own licences (see `go.mod`).
 
 Public repo. The service can be hosted: CI publishes the image of each green commit on `main` as `ghcr.io/mrt3d-sim/api`
-(linux/amd64, tags `main` and the full commit SHA).
+(linux/amd64, tags `main` and the full commit SHA). A push to `main` takes about 3 minutes in CI (December 2026). Every push
+runs all of it, also one that changes only documents.
