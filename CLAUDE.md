@@ -50,7 +50,7 @@ Platform docs (private companion repo `platform`, members only): `docs/PRD.md`, 
 - Contract-first; no hand-edited generated code.
 - Conventional Commits (`feat(scope):`, `fix:`, `chore:`, `docs:`), one logical change per commit, no `Co-Authored-By`.
 - Changes reach `main` by a pull request (owner, 2026-12-24), which replaces "push to `main`" in older rules: one branch per topic; `gh pr create --assignee @me` with what, why, evidence and before/after; an independent reviewer agent comments and its findings are mended; with green CI a merge commit, then the branch is deleted. Small useful PRs, never a force-push; on conflicts merge `main` into the branch.
-- Run `bash ../platform/scripts/check-secrets.sh .` before every commit; push `main` after each commit.
+- Run `bash ../platform/scripts/check-secrets.sh .` before every commit.
 - Actions in CI are pinned by commit SHA with a version comment.
 - Public repo. CI publishes the image of green `main` to GHCR; the hosted stack is in `platform/deploy` (ADR 0015).
 
