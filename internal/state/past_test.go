@@ -115,6 +115,9 @@ func TestAPI18_HistoryBelongsToItsRun(t *testing.T) {
 	outage := func(cleared *contracts.SimTime) *contracts.Incident {
 		return &contracts.Incident{Id: "inc-1", Type: contracts.IncidentTypeFacilityOutOfService, StartedAt: "07:20:00", ClearedAt: cleared}
 	}
+	left := func(time contracts.SimTime) contracts.Stop {
+		return contracts.Stop{TrainId: "TS-07", Track: 1, Scheduled: time, Arrived: time, Actual: &time}
+	}
 	first := func(t *testing.T) events.Event { return snapEv(t, 10, at("07:29:59", was("07:29:30", 5, 6))) }
 	tests := []struct {
 		name   string
@@ -168,6 +171,20 @@ func TestAPI18_HistoryBelongsToItsRun(t *testing.T) {
 		{"a simulator that started again", func(t *testing.T) []events.Event {
 			return []events.Event{first(t), snapEv(t, 0, at("07:29:59", was("07:29:45", 9)))}
 		}, was("07:29:45", 9)},
+		{"an older simulator after it", func(t *testing.T) []events.Event {
+			return []events.Event{first(t), snapEv(t, 0, at("07:29:59", nil))}
+		}, nil},
+		{"what is older than 110 minutes, over midnight", func(t *testing.T) []events.Event {
+			h := was("22:20:00", 5, 6)
+			h.Stops = []contracts.Stop{left("22:20:00"), left("22:20:15"), left("00:05:00")}
+			h.Incidents = []contracts.Incident{*outage(ptr("22:20:00")), *outage(ptr("00:05:00"))}
+			return []events.Event{snapEv(t, 10, at("00:10:14", h)), deltaEv(t, 11, second("00:10:15", nil))}
+		}, func() *contracts.History {
+			h := was("22:20:15", 6, 40)
+			h.Stops = []contracts.Stop{left("22:20:15"), left("00:05:00")}
+			h.Incidents = []contracts.Incident{*outage(ptr("00:05:00"))}
+			return h
+		}()},
 		{"a simulator from before", func(t *testing.T) []events.Event {
 			return []events.Event{snapEv(t, 10, at("07:29:59", nil)), deltaEv(t, 11, second("07:30:00", nil))}
 		}, nil},
