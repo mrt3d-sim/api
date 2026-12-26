@@ -29,9 +29,7 @@ func atPlatform(t contracts.Train) bool {
 // page counts from the same delta (contracts README "History"). h is not modified. It returns nil
 // when the simulator built the day anew: its next snapshot brings the history of the new one.
 func countOn(h *contracts.History, prev, cur contracts.Snapshot, d contracts.Delta) *contracts.History {
-	now := seconds(cur.SimTime)
-	step := now - seconds(prev.SimTime)
-	if h == nil || step > 1 || isRebuildDelta(prev, d) {
+	if h == nil || isRebuildDelta(prev, d) {
 		return nil
 	}
 	out := *h
@@ -60,7 +58,7 @@ func countOn(h *contracts.History, prev, cur contracts.Snapshot, d contracts.Del
 			}
 		}
 	}
-	if step == 1 && now%sampleS == 0 {
+	if now := seconds(cur.SimTime); now%sampleS == 0 && cur.SimTime != prev.SimTime {
 		sample(&out, cur, now)
 	}
 	return &out

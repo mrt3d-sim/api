@@ -384,6 +384,20 @@ func TestRebuildSnapshotAlwaysForwarded(t *testing.T) {
 			wantMsgs: []string{"snapshot:10", "delta:11", "snapshot:11"},
 		},
 		{
+			name: "delta more than a second ahead marks rebuild",
+			steps: func(t *testing.T) []step {
+				before := snapEv(t, 10, func(s *contracts.Snapshot) { s.SimTime = "07:20:07" })
+				d := deltaEv(t, 11, func(d *contracts.Delta) { d.SimTime = "07:21:30" })
+				after := state.ApplyDelta(*before.Snapshot, *d.Delta)
+				return []step{
+					evStep(before, state.Initialized),
+					evStep(d, state.Applied),
+					evStep(encode(t, after), state.Forwarded),
+				}
+			},
+			wantMsgs: []string{"snapshot:10", "delta:11", "snapshot:11"},
+		},
+		{
 			name: "midnight rollover marks rebuild",
 			steps: func(t *testing.T) []step {
 				before := snapEv(t, 10, func(s *contracts.Snapshot) { s.SimTime = "23:59:59" })

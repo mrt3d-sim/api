@@ -195,7 +195,8 @@ func isRebuildDelta(cur contracts.Snapshot, d contracts.Delta) bool {
 	if d.Clock != nil && (d.Clock.Seed != cur.Clock.Seed || d.Clock.DayType != cur.Clock.DayType) {
 		return true
 	}
-	return d.SimTime < cur.SimTime
+	step := seconds(d.SimTime) - seconds(cur.SimTime) // a second in a running clock, none after a command
+	return step < 0 || step > 1
 }
 
 // MarkRebuild flags seq as a rebuild (the seq of the delta a jump, reset or set_day_type
