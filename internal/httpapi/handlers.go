@@ -47,8 +47,12 @@ func (s *server) GetReadiness(c *gin.Context) {
 	c.JSON(status, r)
 }
 
-func (s *server) GetState(c *gin.Context) {
-	snap, ok := s.d.Store.Current()
+func (s *server) GetState(c *gin.Context, params contracts.GetStateParams) {
+	current := s.d.Store.Current
+	if params.History != nil && *params.History {
+		current = s.d.Store.CurrentWithHistory
+	}
+	snap, ok := current()
 	if !ok {
 		writeError(c, http.StatusServiceUnavailable, contracts.ReasonKeyStateUnavailable,
 			"no snapshot received from the simulator yet")

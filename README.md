@@ -62,6 +62,8 @@ Status: Phase 1 (Bundaran HI); see the [acceptance notes](docs/acceptance/2026-1
 recording as live state. `testdata/mini.ndjson` is here; the full shared fixtures are in the private companion repo `platform`.
 
 - **Pace:** the gaps between the `emitted_at` times, divided by `--replay-speed` (default 1; 0 = no pacing).
+- **The time before the recording:** read from `<fixture without its ending>.history.json`, when that file lies beside it
+  (the simulator writes it with `--record`). It becomes the history of the first snapshot, see [below](#design-decisions).
 - **Controls:** the control endpoints return 409 `replay_mode`.
 - **PostgreSQL:** used only when `POSTGRES_DSN` is set. Otherwise reference data and history come from the embedded seed in
   memory.
@@ -78,7 +80,7 @@ The OpenAPI 3.1 and AsyncAPI contracts live in the private companion repo `platf
 |---|---|---|
 | GET | `/healthz` | process up |
 | GET | `/readyz` | live: postgres, rabbitmq, snapshot; replay without DB: postgres/rabbitmq `skipped` |
-| GET | `/api/v1/state` | current snapshot; 503 `state_unavailable` before the first snapshot or after a seq gap |
+| GET | `/api/v1/state` | current snapshot; 503 `state_unavailable` before the first snapshot or after a seq gap; `?history=true` adds the 110 minutes before it |
 | GET | `/api/v1/stations` | reference data |
 | GET | `/api/v1/stations/{station_id}/facilities` | 20 facilities for BHI |
 | GET | `/api/v1/stations/{station_id}/timetable?day_type=` | 142 `weekday` / 109 `weekend_holiday` rows for BHI |
@@ -140,7 +142,7 @@ one minute (`--timeout`) for N messages, so use a large `--n` only while the str
    - A rebuild snapshot follows `jump`, `reset` and `set_day_type`, with the same `seq` as the rebuild delta. It always
      replaces the cache and is forwarded.
    - The API detects it in two ways: the command ack carries the rebuild `seq` (`MarkRebuild`), or a delta changes
-     `clock.seed` or `clock.day_type`, or moves `sim_time` back.
+     `clock.seed` or `clock.day_type`, or moves `sim_time` back or more than one second ahead.
    - A periodic snapshot equal to the cache (ignoring `emitted_at`) is not forwarded; one that differs (drift) is.
 4. **Replay mode** paces by `emitted_at` / `--replay-speed`, stops cleanly at the end of the file and does not loop (see
    [Replay](#replay)).
@@ -149,6 +151,14 @@ one minute (`--timeout`) for N messages, so use a large `--n` only while the str
 7. **Incident history:** incidents are persisted (`incident_events`) alongside alerts; only alerts are exposed (`GET /api/v1/alerts`), as the contract defines.
 8. **WebSocket slow client:** 1024-message send buffer per client; a full buffer closes that client (it resyncs) instead of blocking others.
 9. **`/readyz`:** live mode checks postgres, rabbitmq and snapshot; replay without DB reports `postgres: skipped`, `rabbitmq: skipped`.
+10. **The past of a chart** (API-18):
+    - Every `snapshot` of the simulator carries `history`, the last 110 simulated minutes. The API keeps it apart and counts
+      it on with each delta, by the rules of a page (`internal/state/past.go`), so an API that started alone has it too.
+    - Only `GET /api/v1/state?history=true` answers with it: 4.6 to 6.4 KB, about 1.1 KB gzipped, against 2.1 KB and
+      0.6 KB for the plain state. The WebSocket never carries it: over the 55 minutes of the shared recording a client
+      still gets 2,083 bytes and then 231 bytes a second.
+    - Without a history from the simulator (an older one, a recording without the file beside it, the moment between a
+      rebuild delta and its snapshot) the answer is the plain state.
 
 ## Known limits
 

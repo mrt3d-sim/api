@@ -2,6 +2,7 @@ package replay_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,6 +107,44 @@ drain:
 	case <-sub.Done:
 		t.Fatal("subscription closed at EOF")
 	default:
+	}
+}
+
+func TestReplayHistoryBesideRecording(t *testing.T) {
+	recording, err := os.ReadFile(mini)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, history, from, err string }{
+		{"none", "", "", ""},
+		{"beside it", `{"from":"05:10:00","platforms":[],"stops":[],"incidents":[]}`, "05:10:00", ""},
+		{"broken", `{"from":`, "", "replay history"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "x.ndjson")
+			err := os.WriteFile(path, recording, 0o600)
+			if tc.history != "" {
+				err = errors.Join(err, os.WriteFile(strings.TrimSuffix(path, ".ndjson")+".history.json", []byte(tc.history), 0o600))
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var from []string
+			err = replay.Run(context.Background(), replay.Options{Path: path}, func(ev events.Event) {
+				if ev.Snapshot != nil && ev.Snapshot.History != nil {
+					from = append(from, ev.Snapshot.History.From)
+				}
+			})
+			if tc.err != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.err) {
+					t.Fatalf("err = %v, want it to name the %s", err, tc.err)
+				}
+				return
+			}
+			if err != nil || strings.Join(from, " ") != tc.from {
+				t.Fatalf("histories from %v (err %v), want %q on the first snapshot only", from, err, tc.from)
+			}
+		})
 	}
 }
 

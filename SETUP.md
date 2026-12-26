@@ -47,7 +47,7 @@ go run ./cmd/api --replay ../platform/contracts/fixtures/bhi-weekday-am-peak.ndj
 go run ./cmd/api --replay <fixture> --replay-speed 10   # 10x pace; 0 = no pacing
 ```
 
-Replay stops at the end of the fixture and keeps serving the last state. Controls return 409 `replay_mode` (`make demo-reset` prints `HTTP 409 replay_mode` and exits non-zero).
+`curl 'localhost:8080/api/v1/state?history=true'` also shows the 110 minutes before. Replay stops at the end of the fixture and keeps serving the last state. Controls return 409 `replay_mode` (`make demo-reset` prints `HTTP 409 replay_mode` and exits non-zero).
 
 Watch the stream:
 

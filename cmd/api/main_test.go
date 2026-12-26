@@ -205,7 +205,13 @@ func TestReplayModeEndToEnd(t *testing.T) {
 		prev = ev.Seq
 	}
 
-	code, b := in.do(t, http.MethodPost, "/api/v1/control/reset",
+	code, b := in.do(t, http.MethodGet, "/api/v1/state?history=true", "")
+	var snap contracts.Snapshot
+	if err := json.Unmarshal(b, &snap); err != nil || code != http.StatusOK || snap.History == nil || len(snap.History.Platforms[0].OccupancyPct) != 441 {
+		t.Fatalf("state with history = %d %s", code, b)
+	}
+
+	code, b = in.do(t, http.MethodPost, "/api/v1/control/reset",
 		`{"seed":42,"day_type":"weekday","time":"06:55:00","multiplier":1}`)
 	var eb contracts.ErrorBody
 	if err := json.Unmarshal(b, &eb); err != nil || code != http.StatusConflict || eb.Reason != contracts.ReasonKeyReplayMode {
