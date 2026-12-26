@@ -295,6 +295,42 @@ func TestGetState(t *testing.T) {
 	}
 }
 
+func TestAPI18_StateWithHistory(t *testing.T) {
+	evs := miniEvents(t)
+	raw, err := os.ReadFile(filepath.Join(contracttest.ContractsDir(t), "fixtures", "bhi-weekday-am-peak.history.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &evs[0].Snapshot.History); err != nil {
+		t.Fatal(err)
+	}
+	known, old := state.NewStore(), storeWith(t, 2)
+	known.Apply(evs[0])
+	for _, tc := range []struct {
+		name, query string
+		store       *state.Store
+		want        bool
+	}{
+		{"asked for", "?history=true", known, true},
+		{"not asked for", "", known, false},
+		{"refused", "?history=false", known, false},
+		{"from a simulator that sends none", "?history=true", old, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, body := do(t, newRouter(t, env{store: tc.store}), http.MethodGet, "/api/v1/state"+tc.query, "")
+			var s contracts.Snapshot
+			okBody(t, code, body, http.StatusOK, "Snapshot", &s)
+			if (s.History != nil) != tc.want {
+				t.Fatalf("history = %v, want %v: %s", s.History != nil, tc.want, body)
+			}
+		})
+	}
+	code, body := do(t, newRouter(t, env{store: known}), http.MethodGet, "/api/v1/state?history=yes", "")
+	errBody(t, code, body, http.StatusBadRequest, contracts.ReasonKeyInvalidRequest)
+	code, body = do(t, newRouter(t, env{}), http.MethodGet, "/api/v1/state?history=true", "")
+	errBody(t, code, body, http.StatusServiceUnavailable, contracts.ReasonKeyStateUnavailable)
+}
+
 func TestReference(t *testing.T) {
 	h := newRouter(t, env{})
 	tests := []struct {

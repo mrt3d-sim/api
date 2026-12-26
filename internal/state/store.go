@@ -81,6 +81,7 @@ type Store struct {
 	mu               sync.Mutex
 	now              func() time.Time
 	cur              contracts.Snapshot
+	past             *contracts.History // of cur; nil while the simulator sends none
 	has              bool
 	unavailableSince time.Time
 	subs             map[*Subscription]struct{}
@@ -137,6 +138,8 @@ func (s *Store) Apply(ev events.Event) Outcome {
 }
 
 func (s *Store) applySnapshot(snap contracts.Snapshot) Outcome {
+	past := snap.History
+	snap.History = nil // kept apart, so that no subscriber ever gets it
 	snap = Normalize(snap)
 	_, rebuild := s.rebuild[snap.Seq]
 	for seq := range s.rebuild {
@@ -144,8 +147,8 @@ func (s *Store) applySnapshot(snap contracts.Snapshot) Outcome {
 			delete(s.rebuild, seq)
 		}
 	}
-	prev, had := s.cur, s.has
-	s.cur, s.has, s.unavailableSince = snap, true, time.Time{}
+	prev, had, counted := s.cur, s.has, s.past
+	s.cur, s.past, s.has, s.unavailableSince = snap, past, true, time.Time{}
 	s.lastSnapSeq = snap.Seq
 	switch {
 	case !had:
@@ -160,6 +163,9 @@ func (s *Store) applySnapshot(snap contracts.Snapshot) Outcome {
 		s.broadcastSnapshot()
 		return Forwarded
 	default:
+		if past == nil {
+			s.past = counted // a recording has it on the first snapshot only
+		}
 		return Replaced
 	}
 }
@@ -170,7 +176,7 @@ func (s *Store) applyDelta(ev events.Event) Outcome {
 	case !s.has || d.Seq <= s.cur.Seq:
 		return Dropped
 	case d.Seq > s.cur.Seq+1:
-		s.cur, s.has, s.unavailableSince = contracts.Snapshot{}, false, s.now()
+		s.cur, s.past, s.has, s.unavailableSince = contracts.Snapshot{}, nil, false, s.now()
 		s.lastSnapSeq, s.lastSentSnapSeq = -1, -1
 		s.closeSubscribers(func(*Subscription) bool { return true })
 		return Gap
@@ -178,7 +184,9 @@ func (s *Store) applyDelta(ev events.Event) Outcome {
 	if isRebuildDelta(s.cur, d) {
 		s.rebuild[d.Seq] = struct{}{}
 	}
-	s.cur = ApplyDelta(s.cur, d)
+	prev := s.cur
+	s.cur = ApplyDelta(prev, d)
+	s.past = countOn(s.past, prev, s.cur, d)
 	s.send(Message{Kind: events.KindDelta, Seq: d.Seq, Data: ev.Raw}, false)
 	return Applied
 }
@@ -211,6 +219,15 @@ func (s *Store) Current() (contracts.Snapshot, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.cur, s.has
+}
+
+// CurrentWithHistory is Current with its History, when the simulator sends one (API-18).
+func (s *Store) CurrentWithHistory() (contracts.Snapshot, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	snap := s.cur
+	snap.History = s.past
+	return snap, s.has
 }
 
 // Available reports whether a snapshot is cached.
