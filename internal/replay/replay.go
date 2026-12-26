@@ -4,8 +4,13 @@ package replay
 import (
 	"bufio"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/mrt3d-sim/api/internal/events"
@@ -61,7 +66,23 @@ func load(path string) ([]events.Event, error) {
 	if err := sc.Err(); err != nil {
 		return nil, fmt.Errorf("read replay fixture: %w", err)
 	}
-	return evs, nil
+	return evs, addHistory(path, evs)
+}
+
+// addHistory gives the first snapshot the time before the recording, which the simulator writes
+// beside it as <name>.history.json (SIM-31). A recording without one plays as it is.
+func addHistory(path string, evs []events.Event) error {
+	raw, err := os.ReadFile(strings.TrimSuffix(path, filepath.Ext(path)) + ".history.json")
+	if errors.Is(err, fs.ErrNotExist) || len(evs) == 0 || evs[0].Snapshot == nil {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read replay history: %w", err)
+	}
+	if err := json.Unmarshal(raw, &evs[0].Snapshot.History); err != nil {
+		return fmt.Errorf("decode replay history: %w", err)
+	}
+	return nil
 }
 
 // Run validates every line of opts.Path, then streams the events to apply, waiting the
