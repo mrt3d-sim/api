@@ -142,7 +142,7 @@ one minute (`--timeout`) for N messages, so use a large `--n` only while the str
    - A rebuild snapshot follows `jump`, `reset` and `set_day_type`, with the same `seq` as the rebuild delta. It always
      replaces the cache and is forwarded.
    - The API detects it in two ways: the command ack carries the rebuild `seq` (`MarkRebuild`), or a delta changes
-     `clock.seed` or `clock.day_type`, or moves `sim_time` back.
+     `clock.seed` or `clock.day_type`, or moves `sim_time` back or more than one second ahead.
    - A periodic snapshot equal to the cache (ignoring `emitted_at`) is not forwarded; one that differs (drift) is.
 4. **Replay mode** paces by `emitted_at` / `--replay-speed`, stops cleanly at the end of the file and does not loop (see
    [Replay](#replay)).
